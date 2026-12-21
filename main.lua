@@ -768,45 +768,81 @@ local function setAutoClicking(enabled)
     end
 end
 
+-- Full-screen input catcher: reliably captures the next screen tap/click.
+-- This avoids relying on PlayerGui:GetGuiObjectsAtPosition(), which can reject
+-- valid selections when other GUI layers overlap the screen.
+local positionCapture = Instance.new("TextButton")
+positionCapture.Name = "AutoClickPositionCapture"
+positionCapture.Size = UDim2.fromScale(1, 1)
+positionCapture.Position = UDim2.fromScale(0, 0)
+positionCapture.BackgroundTransparency = 1
+positionCapture.BorderSizePixel = 0
+positionCapture.Text = ""
+positionCapture.TextTransparency = 1
+positionCapture.AutoButtonColor = false
+positionCapture.Active = true
+positionCapture.Visible = false
+positionCapture.ZIndex = 1000
+positionCapture.Parent = gui
+
+local function stopPositionPicking(cancelled)
+    pickingPosition = false
+    positionCapture.Visible = false
+    pickPositionButton.Text = "SELECT SCREEN POSITION"
+    pickPositionButton.BackgroundColor3 = C.Blue
+    pickPositionButton.TextColor3 = C.White
+
+    if cancelled then
+        autoClickPositionLabel.Text = autoClickHasPosition
+            and string.format("Position: %d, %d", autoClickPosition.X, autoClickPosition.Y)
+            or "Position: Selection cancelled"
+        autoClickPositionLabel.TextColor3 = C.SubText
+    end
+end
+
 pickPositionButton.MouseButton1Click:Connect(function()
     if autoClicking then setAutoClicking(false) end
+
     pickingPosition = not pickingPosition
     if pickingPosition then
         pickPositionButton.Text = "CLICK ANYWHERE TO SET POSITION"
         pickPositionButton.BackgroundColor3 = C.Lavender
         pickPositionButton.TextColor3 = C.Text
-        autoClickPositionLabel.Text = "Position: Waiting for screen selection..."
+        autoClickPositionLabel.Text = "Position: Tap the desired screen location (Esc to cancel)"
+        autoClickPositionLabel.TextColor3 = C.BlueDark
+        positionCapture.Visible = true
     else
-        pickPositionButton.Text = "SELECT SCREEN POSITION"
-        pickPositionButton.BackgroundColor3 = C.Blue
-        pickPositionButton.TextColor3 = C.White
-        autoClickPositionLabel.Text = autoClickHasPosition
-            and string.format("Position: %d, %d", autoClickPosition.X, autoClickPosition.Y)
-            or "Position: Not selected"
+        stopPositionPicking(true)
     end
+end)
+
+positionCapture.InputBegan:Connect(function(input)
+    if not pickingPosition then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then return end
+
+    autoClickPosition = Vector2.new(
+        math.floor(input.Position.X),
+        math.floor(input.Position.Y)
+    )
+    autoClickHasPosition = true
+    stopPositionPicking(false)
+    autoClickPositionLabel.Text = string.format(
+        "Position: %d, %d",
+        autoClickPosition.X,
+        autoClickPosition.Y
+    )
+    autoClickPositionLabel.TextColor3 = C.Green
 end)
 
 autoClickToggleButton.MouseButton1Click:Connect(function()
     setAutoClicking(not autoClicking)
 end)
 
-UIS.InputBegan:Connect(function(input, gameProcessed)
-    if not pickingPosition then return end
-    if input.UserInputType ~= Enum.UserInputType.MouseButton1
-        and input.UserInputType ~= Enum.UserInputType.Touch then return end
-
-    local position = input.Position
-    local objects = playerGui:GetGuiObjectsAtPosition(position.X, position.Y)
-    if #objects > 0 then return end
-
-    autoClickPosition = Vector2.new(math.floor(position.X), math.floor(position.Y))
-    autoClickHasPosition = true
-    pickingPosition = false
-    pickPositionButton.Text = "SELECT SCREEN POSITION"
-    pickPositionButton.BackgroundColor3 = C.Blue
-    pickPositionButton.TextColor3 = C.White
-    autoClickPositionLabel.Text = string.format("Position: %d, %d", autoClickPosition.X, autoClickPosition.Y)
-    autoClickPositionLabel.TextColor3 = C.Green
+UIS.InputBegan:Connect(function(input)
+    if pickingPosition and input.KeyCode == Enum.KeyCode.Escape then
+        stopPositionPicking(true)
+    end
 end)
 
 -- BLACKLIST PAGE
