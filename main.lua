@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local PathfindingService = game:GetService("PathfindingService")
@@ -803,7 +804,11 @@ local function setAutoClicking(enabled)
                     local marker = point.button
                     if marker and marker.Parent then
                         local center = marker.AbsolutePosition + marker.AbsoluteSize * 0.5
-                        local x, y = math.floor(center.X), math.floor(center.Y)
+                        local inset = GuiService:GetGuiInset()
+                        local x = math.floor(center.X + inset.X)
+                        local y = math.floor(center.Y + inset.Y)
+
+                        -- Convert IgnoreGuiInset screen coordinates to input coordinates.
                         VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
                         task.wait(0.025)
                         VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
