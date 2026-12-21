@@ -1,5 +1,5 @@
 --========================================================
--- BLUE MOB FINDER | CANDIDATE SELECTION EDITION
+-- BLUE MOB FINDER | ENGLISH UI + SEPARATE BLACKLIST TAB
 -- StarterPlayer > StarterPlayerScripts > LocalScript
 --========================================================
 
