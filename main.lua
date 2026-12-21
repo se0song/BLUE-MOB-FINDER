@@ -52,7 +52,21 @@ local restoreOriginalPosition
 local restoreTouchInput
 
 -- BODY ORIENTATION MODE
+-- Use an AlignOrientation constraint instead of rewriting RootPart.CFrame
+-- every render frame. This avoids fighting the physics solver.
 local applyBodyAngle
+
+local function removeDownOrientation(character)
+    character = character or player.Character
+    if not character then return end
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if root then
+        local align = root:FindFirstChild("BlueMobDownOrientation")
+        if align then align:Destroy() end
+        local attachment = root:FindFirstChild("BlueMobDownAttachment")
+        if attachment then attachment:Destroy() end
+    end
+end
 
 applyBodyAngle = function()
     local character = player.Character
@@ -63,11 +77,32 @@ applyBodyAngle = function()
     if not humanoid or not root or humanoid.Health <= 0 then return end
 
     if POSITION_MODE == "NORMAL" then
+        removeDownOrientation(character)
         humanoid.AutoRotate = true
         return
     end
 
     humanoid.AutoRotate = false
+
+    local attachment = root:FindFirstChild("BlueMobDownAttachment")
+    if not attachment then
+        attachment = Instance.new("Attachment")
+        attachment.Name = "BlueMobDownAttachment"
+        attachment.Parent = root
+    end
+
+    local align = root:FindFirstChild("BlueMobDownOrientation")
+    if not align then
+        align = Instance.new("AlignOrientation")
+        align.Name = "BlueMobDownOrientation"
+        align.Mode = Enum.OrientationAlignmentMode.OneAttachment
+        align.Attachment0 = attachment
+        align.RigidityEnabled = false
+        align.Responsiveness = 45
+        align.MaxTorque = 1000000
+        align.Parent = root
+    end
+
     local look = root.CFrame.LookVector
     local flatLook = Vector3.new(look.X, 0, look.Z)
     if flatLook.Magnitude < 0.001 then
@@ -76,26 +111,19 @@ applyBodyAngle = function()
         flatLook = flatLook.Unit
     end
 
-    local downDirection = Vector3.new(0, -1, 0)
-    root.CFrame = CFrame.lookAt(
-        root.Position,
-        root.Position + downDirection,
+    -- Keep world gravity unchanged; only align the character orientation.
+    align.CFrame = CFrame.lookAt(
+        Vector3.zero,
+        Vector3.new(0, -1, 0),
         flatLook
     )
 end
 
-RunService:BindToRenderStep(
-    "BlueMobFinderFullBodyAngle",
-    Enum.RenderPriority.Last.Value,
-    function()
-        applyBodyAngle()
-    end
-)
-
 player.CharacterAdded:Connect(function(character)
     local humanoid = character:WaitForChild("Humanoid", 10)
     if humanoid then
-        humanoid.AutoRotate = POSITION_MODE == "DOWN"
+        task.wait(0.2)
+        applyBodyAngle()
     end
 end)
 
@@ -1194,30 +1222,75 @@ blacklistClearButton.MouseButton1Click:Connect(function()
 end)
 
 -- MOVEMENT
+local teleportInProgress = false
+
 local function teleportToMob(mob)
-    if not getValidMob(mob) then
+    if teleportInProgress or not getValidMob(mob) then
         return false
     end
 
     local character = player.Character
     if not character then return false end
 
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
     local playerRoot = character:FindFirstChild("HumanoidRootPart")
     local mobRoot = mob:FindFirstChild("HumanoidRootPart")
 
-    if not playerRoot or not mobRoot then
+    if not humanoid or humanoid.Health <= 0 or not playerRoot or not mobRoot then
         return false
     end
 
+    teleportInProgress = true
+
+    -- Temporarily disable player movement and jump input during the teleport.
+    local oldWalkSpeed = humanoid.WalkSpeed
+    local oldJumpPower = humanoid.JumpPower
+    local oldJumpHeight = humanoid.JumpHeight
+    local oldAutoRotate = humanoid.AutoRotate
+    local oldAnchored = playerRoot.Anchored
+    local controls
+
+    pcall(function()
+        local playerModule = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
+        controls = playerModule:GetControls()
+        controls:Disable()
+    end)
+
+    humanoid:Move(Vector3.zero)
+    humanoid.WalkSpeed = 0
+    humanoid.JumpPower = 0
+    humanoid.JumpHeight = 0
+    humanoid.AutoRotate = false
+
+    -- Anchor only for the position write so physics cannot add movement mid-teleport.
+    playerRoot.Anchored = true
+
     if POSITION_MODE == "DOWN" then
-        playerRoot.CFrame = mobRoot.CFrame
-            * CFrame.new(0, HEIGHT_OFFSET, 0)
+        playerRoot.CFrame = mobRoot.CFrame * CFrame.new(0, HEIGHT_OFFSET, 0)
     else
-        playerRoot.CFrame = mobRoot.CFrame
-            * CFrame.new(0, 0, TELEPORT_DISTANCE)
+        playerRoot.CFrame = mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)
     end
 
-    applyBodyAngle()
+    playerRoot.AssemblyLinearVelocity = Vector3.zero
+    playerRoot.AssemblyAngularVelocity = Vector3.zero
+    playerRoot.Anchored = oldAnchored
+
+    -- Restore controls on the next simulation step, after the position is committed.
+    task.spawn(function()
+        RunService.Heartbeat:Wait()
+        if humanoid.Parent and playerRoot.Parent then
+            humanoid.WalkSpeed = oldWalkSpeed
+            humanoid.JumpPower = oldJumpPower
+            humanoid.JumpHeight = oldJumpHeight
+            humanoid.AutoRotate = POSITION_MODE == "NORMAL" and oldAutoRotate or false
+            applyBodyAngle()
+        end
+        if controls then
+            pcall(function() controls:Enable() end)
+        end
+        teleportInProgress = false
+    end)
+
     return true
 end
 
