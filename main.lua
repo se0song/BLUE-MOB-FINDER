@@ -20,13 +20,11 @@ local TELEPORT_INTERVAL = 0.10
 local MIN_TP_INTERVAL = 0.01
 local MAX_TP_INTERVAL = 1.00
 local TELEPORT_DISTANCE = 5
+local HEIGHT_OFFSET = 5
 local MIN_TELEPORT_DISTANCE = 1
 local MAX_TELEPORT_DISTANCE = 30
 local TELEPORT_DISTANCE_STEP = 1
-
-local BODY_ANGLE = -45
-local MIN_BODY_ANGLE = -80
-local MAX_BODY_ANGLE = 0
+local POSITION_MODE = "DOWN"
 
 local MIN_WIDTH, MIN_HEIGHT = 340, 900
 local MAX_WIDTH, MAX_HEIGHT = 650, 1000
@@ -43,11 +41,9 @@ local dragging = false
 local resizing = false
 local sliderDragging = false
 local distanceSliderDragging = false
-local angleSliderDragging = false
-
 local dragStart, startPosition
 local resizeStart, startSize
-local dragInput, resizeInput, sliderInput, distanceSliderInput, angleSliderInput
+local dragInput, resizeInput, sliderInput, distanceSliderInput
 
 local restoreIsDragging = false
 local restoreDidMove = false
@@ -55,7 +51,7 @@ local restoreDragStart
 local restoreOriginalPosition
 local restoreTouchInput
 
--- FULL-BODY ANGLE LOCK
+-- BODY ORIENTATION MODE
 local applyBodyAngle
 
 applyBodyAngle = function()
@@ -66,26 +62,25 @@ applyBodyAngle = function()
     local root = character:FindFirstChild("HumanoidRootPart")
     if not humanoid or not root or humanoid.Health <= 0 then return end
 
-    humanoid.AutoRotate = false
+    if POSITION_MODE == "NORMAL" then
+        humanoid.AutoRotate = true
+        return
+    end
 
+    humanoid.AutoRotate = false
     local look = root.CFrame.LookVector
     local flatLook = Vector3.new(look.X, 0, look.Z)
-
     if flatLook.Magnitude < 0.001 then
         flatLook = Vector3.new(0, 0, -1)
     else
         flatLook = flatLook.Unit
     end
 
-    local angle = math.rad(BODY_ANGLE)
-    local direction = (
-        flatLook * math.cos(angle)
-        + Vector3.new(0, math.sin(angle), 0)
-    ).Unit
-
+    local downDirection = Vector3.new(0, -1, 0)
     root.CFrame = CFrame.lookAt(
         root.Position,
-        root.Position + direction
+        root.Position + downDirection,
+        flatLook
     )
 end
 
@@ -100,7 +95,7 @@ RunService:BindToRenderStep(
 player.CharacterAdded:Connect(function(character)
     local humanoid = character:WaitForChild("Humanoid", 10)
     if humanoid then
-        humanoid.AutoRotate = false
+        humanoid.AutoRotate = POSITION_MODE == "DOWN"
     end
 end)
 
@@ -439,7 +434,7 @@ sliderHitbox.BackgroundTransparency = 1
 sliderHitbox.Text = ""
 sliderHitbox.Parent = sliderBack
 
-label(
+local distanceTitle = label(
     intervalCard,
     "TELEPORT DISTANCE",
     UDim2.new(0.65, 0, 0, 20),
@@ -508,7 +503,7 @@ local function updateDistanceSlider(inputX)
         1
     )
 
-    TELEPORT_DISTANCE = math.clamp(
+    local newValue = math.clamp(
         math.floor(
             MIN_TELEPORT_DISTANCE
                 + relative * (MAX_TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
@@ -518,10 +513,16 @@ local function updateDistanceSlider(inputX)
         MAX_TELEPORT_DISTANCE
     )
 
+    if POSITION_MODE == "DOWN" then
+        HEIGHT_OFFSET = newValue
+    else
+        TELEPORT_DISTANCE = newValue
+    end
+
     local p = distanceSliderPercent()
     distanceSliderFill.Size = UDim2.new(p, 0, 1, 0)
     distanceSliderKnob.Position = UDim2.new(p, 0, 0.5, 0)
-    distanceValue.Text = tostring(TELEPORT_DISTANCE) .. " studs"
+    distanceValue.Text = tostring(newValue) .. " studs"
 end
 
 distanceSliderHitbox.InputBegan:Connect(function(input)
@@ -537,104 +538,67 @@ distanceSliderHitbox.InputBegan:Connect(function(input)
     end
 end)
 
-local function angleSliderPercent()
-    return (BODY_ANGLE - MIN_BODY_ANGLE)
-        / (MAX_BODY_ANGLE - MIN_BODY_ANGLE)
-end
-
-label(
+local positionModeLabel = label(
     intervalCard,
-    "FULL-BODY ANGLE",
+    "POSITION MODE",
     UDim2.new(0.65, 0, 0, 20),
     UDim2.fromOffset(15, 143),
     11,
     C.BlueDark
 )
 
-local angleValue = label(
+local downModeButton = button(
     intervalCard,
-    tostring(BODY_ANGLE) .. " deg",
-    UDim2.new(0, 100, 0, 20),
-    UDim2.new(1, -115, 0, 143),
-    12,
+    "DOWN",
+    UDim2.new(0.5, -22, 0, 30),
+    UDim2.fromOffset(12, 165),
     C.BlueDark
 )
-angleValue.TextXAlignment = Enum.TextXAlignment.Right
 
-local angleSliderBack = Instance.new("Frame")
-angleSliderBack.Name = "BodyAngleSlider"
-angleSliderBack.Size = UDim2.new(1, -35, 0, 7)
-angleSliderBack.Position = UDim2.fromOffset(17, 178)
-angleSliderBack.BackgroundColor3 = Color3.fromRGB(198, 216, 245)
-angleSliderBack.BorderSizePixel = 0
-angleSliderBack.Parent = intervalCard
-corner(angleSliderBack, 10)
+local normalModeButton = button(
+    intervalCard,
+    "NORMAL",
+    UDim2.new(0.5, -22, 0, 30),
+    UDim2.new(0.5, 10, 0, 165),
+    C.Lavender
+)
+normalModeButton.TextColor3 = C.Text
 
-local angleSliderFill = Instance.new("Frame")
-angleSliderFill.Size = UDim2.new(angleSliderPercent(), 0, 1, 0)
-angleSliderFill.BackgroundColor3 = C.Blue
-angleSliderFill.BorderSizePixel = 0
-angleSliderFill.Parent = angleSliderBack
-corner(angleSliderFill, 10)
-gradient(angleSliderFill, C.Blue, C.Lavender, 0)
+local function distanceSliderPercent()
+    local value = POSITION_MODE == "DOWN" and HEIGHT_OFFSET or TELEPORT_DISTANCE
+    return (value - MIN_TELEPORT_DISTANCE)
+        / (MAX_TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
+end
 
-local angleSliderKnob = Instance.new("Frame")
-angleSliderKnob.Size = UDim2.fromOffset(17, 17)
-angleSliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
-angleSliderKnob.Position = UDim2.new(angleSliderPercent(), 0, 0.5, 0)
-angleSliderKnob.BackgroundColor3 = C.White
-angleSliderKnob.BorderSizePixel = 0
-angleSliderKnob.Parent = angleSliderBack
-corner(angleSliderKnob, 20)
-stroke(angleSliderKnob, C.Blue, 2, 0)
+local function refreshPositionControls()
+    local downMode = POSITION_MODE == "DOWN"
+    downModeButton.BackgroundColor3 = downMode and C.BlueDark or C.White
+    downModeButton.TextColor3 = downMode and C.White or C.Text
+    normalModeButton.BackgroundColor3 = downMode and C.Lavender or C.BlueDark
+    normalModeButton.TextColor3 = downMode and C.Text or C.White
 
-local angleSliderHitbox = Instance.new("TextButton")
-angleSliderHitbox.Name = "BodyAngleSliderHitbox"
-angleSliderHitbox.Size = UDim2.new(1, 0, 0, 32)
-angleSliderHitbox.Position = UDim2.fromOffset(0, -13)
-angleSliderHitbox.BackgroundTransparency = 1
-angleSliderHitbox.Text = ""
-angleSliderHitbox.Parent = angleSliderBack
+    label -- keep existing label instance below updated
+    local value = downMode and HEIGHT_OFFSET or TELEPORT_DISTANCE
+    distanceTitle.Text = downMode and "HEIGHT OFFSET" or "TELEPORT DISTANCE"
+    distanceValue.Text = tostring(value) .. " studs"
+    local p = distanceSliderPercent()
+    distanceSliderFill.Size = UDim2.new(p, 0, 1, 0)
+    distanceSliderKnob.Position = UDim2.new(p, 0, 0.5, 0)
+end
 
-local function updateAngleSlider(inputX)
-    local width = angleSliderBack.AbsoluteSize.X
-    if width <= 0 then return end
-
-    local relative = math.clamp(
-        (inputX - angleSliderBack.AbsolutePosition.X) / width,
-        0,
-        1
-    )
-
-    BODY_ANGLE = math.clamp(
-        math.floor(
-            MIN_BODY_ANGLE
-                + relative * (MAX_BODY_ANGLE - MIN_BODY_ANGLE)
-                + 0.5
-        ),
-        MIN_BODY_ANGLE,
-        MAX_BODY_ANGLE
-    )
-
-    local p = angleSliderPercent()
-    angleSliderFill.Size = UDim2.new(p, 0, 1, 0)
-    angleSliderKnob.Position = UDim2.new(p, 0, 0.5, 0)
-    angleValue.Text = tostring(BODY_ANGLE) .. " deg"
-
+local function setPositionMode(mode)
+    if mode ~= "DOWN" and mode ~= "NORMAL" then return end
+    POSITION_MODE = mode
+    refreshPositionControls()
     applyBodyAngle()
 end
 
-angleSliderHitbox.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+downModeButton.MouseButton1Click:Connect(function()
+    setPositionMode("DOWN")
+end)
 
-        angleSliderDragging = true
-        angleSliderInput =
-            input.UserInputType == Enum.UserInputType.Touch
-            and input or nil
-
-        updateAngleSlider(input.Position.X)
-    end
+normalModeButton.MouseButton1Click:Connect(function()
+    setPositionMode("NORMAL")
 end)
 
 local function updateSlider(inputX)
@@ -1251,8 +1215,13 @@ local function teleportToMob(mob)
         return false
     end
 
-    playerRoot.CFrame = mobRoot.CFrame
-        * CFrame.new(0, 0, TELEPORT_DISTANCE)
+    if POSITION_MODE == "DOWN" then
+        playerRoot.CFrame = mobRoot.CFrame
+            * CFrame.new(0, HEIGHT_OFFSET, 0)
+    else
+        playerRoot.CFrame = mobRoot.CFrame
+            * CFrame.new(0, 0, TELEPORT_DISTANCE)
+    end
 
     applyBodyAngle()
     return true
@@ -1273,7 +1242,10 @@ local function walkToMob(mob)
         return false
     end
 
-    local destination = (mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)).Position
+    local offset = POSITION_MODE == "DOWN"
+        and CFrame.new(0, HEIGHT_OFFSET, 0)
+        or CFrame.new(0, 0, TELEPORT_DISTANCE)
+    local destination = (mobRoot.CFrame * offset).Position
     humanoid:MoveTo(destination)
     return true
 end
@@ -1491,12 +1463,6 @@ UIS.InputChanged:Connect(function(input)
         updateDistanceSlider(input.Position.X)
     end
 
-    if angleSliderDragging
-        and (mouse or (angleSliderInput and input == angleSliderInput)) then
-
-        updateAngleSlider(input.Position.X)
-    end
-
     if dragging
         and (mouse or (dragInput and input == dragInput)) then
 
@@ -1587,11 +1553,6 @@ UIS.InputEnded:Connect(function(input)
         distanceSliderInput = nil
     end
 
-    if mouseEnd or (touchEnd and angleSliderInput == input) then
-        angleSliderDragging = false
-        angleSliderInput = nil
-    end
-
     if restoreIsDragging then
         local restoreEnd = mouseEnd
             or (touchEnd and restoreTouchInput == input)
@@ -1610,6 +1571,8 @@ UIS.InputEnded:Connect(function(input)
 end)
 
 -- INITIAL
+refreshPositionControls()
+applyBodyAngle()
 updateSearch()
 
 intervalValue.Text = string.format(
@@ -1620,4 +1583,4 @@ intervalValue.Text = string.format(
 statusLabel.Text = "●  READY"
 resultLabel.Text = "Search results: waiting..."
 
-print("[BLUE MOB FINDER] Full-body angle lock, Blacklist, and Dual Movement Loaded.")
+print("[BLUE MOB FINDER] Down/Normal position modes, height/distance control, Blacklist, and Dual Movement Loaded.")
