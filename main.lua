@@ -1150,7 +1150,7 @@ end)
 local teleportInProgress = false
 
 local function teleportToMob(mob)
-    if teleportInProgress or not getValidMob(mob) then
+    if not getValidMob(mob) then
         return false
     end
 
@@ -1165,53 +1165,27 @@ local function teleportToMob(mob)
         return false
     end
 
+    if teleportInProgress then
+        return false
+    end
     teleportInProgress = true
 
-    -- Temporarily disable player movement and jump input during the teleport.
-    local oldWalkSpeed = humanoid.WalkSpeed
-    local oldJumpPower = humanoid.JumpPower
-    local oldJumpHeight = humanoid.JumpHeight
-    local oldAnchored = playerRoot.Anchored
-    local controls
-
-    pcall(function()
-        local playerModule = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
-        controls = playerModule:GetControls()
-        controls:Disable()
-    end)
-
-    humanoid:Move(Vector3.zero)
-    humanoid.WalkSpeed = 0
-    humanoid.JumpPower = 0
-    humanoid.JumpHeight = 0
-    -- Move only the root position. Do not read or write character rotation.
-    -- This leaves all facing/orientation behavior to Roblox's default controller.
-    -- Anchor only for the position write so physics cannot add movement mid-teleport.
-    playerRoot.Anchored = true
-
+    -- Preserve the character's current rotation without forcing a new facing angle.
+    -- PivotTo moves the complete character model instead of moving only its root part.
     local targetPosition
     if POSITION_MODE == "DOWN" then
         targetPosition = mobRoot.Position + Vector3.new(0, HEIGHT_OFFSET, 0)
     else
         targetPosition = (mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)).Position
     end
-    playerRoot.Position = targetPosition
+
+    local currentRotation = playerRoot.CFrame - playerRoot.Position
+    character:PivotTo(CFrame.new(targetPosition) * currentRotation)
 
     playerRoot.AssemblyLinearVelocity = Vector3.zero
     playerRoot.AssemblyAngularVelocity = Vector3.zero
-    playerRoot.Anchored = oldAnchored
 
-    -- Restore controls on the next simulation step, after the position is committed.
-    task.spawn(function()
-        RunService.Heartbeat:Wait()
-        if humanoid.Parent and playerRoot.Parent then
-            humanoid.WalkSpeed = oldWalkSpeed
-            humanoid.JumpPower = oldJumpPower
-            humanoid.JumpHeight = oldJumpHeight
-        end
-        if controls then
-            pcall(function() controls:Enable() end)
-        end
+    task.defer(function()
         teleportInProgress = false
     end)
 
