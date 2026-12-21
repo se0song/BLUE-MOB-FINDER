@@ -20,7 +20,7 @@ local MIN_TP_INTERVAL = 0.01
 local MAX_TP_INTERVAL = 1.00
 local TELEPORT_DISTANCE = 5
 
-local MIN_WIDTH, MIN_HEIGHT = 340, 730
+local MIN_WIDTH, MIN_HEIGHT = 340, 800
 local MAX_WIDTH, MAX_HEIGHT = 650, 850
 
 local scanning = false
@@ -175,8 +175,8 @@ end
 -- MAIN WINDOW
 local main = Instance.new("Frame")
 main.Name = "MainWindow"
-main.Size = UDim2.fromOffset(390, 730)
-main.Position = UDim2.new(0.5, -195, 0.5, -365)
+main.Size = UDim2.fromOffset(390, 800)
+main.Position = UDim2.new(0.5, -195, 0.5, -400)
 main.BackgroundColor3 = C.Background
 main.BackgroundTransparency = 0.04
 main.BorderSizePixel = 0
@@ -317,7 +317,7 @@ stroke(searchBox, C.Blue, 1, 0.55)
 local intervalCard = card(
     finderPage,
     "TeleportSliderCard",
-    UDim2.fromOffset(0, 75),
+    UDim2.fromOffset(0, 115),
     UDim2.new(1, 0, 0, 100)
 )
 
@@ -446,8 +446,8 @@ end)
 local controlCard = card(
     finderPage,
     "ControlCard",
-    UDim2.fromOffset(0, 185),
-    UDim2.new(1, 0, 0, 116)
+    UDim2.fromOffset(0, 225),
+    UDim2.new(1, 0, 0, 130)
 )
 
 local scanButton = button(
@@ -470,16 +470,16 @@ moveButton.TextColor3 = C.Text
 local teleportModeButton = button(
     controlCard,
     "TELEPORT",
-    UDim2.new(0.5, -20, 0, 27),
-    UDim2.fromOffset(12, 67),
+    UDim2.new(0.5, -20, 0, 32),
+    UDim2.fromOffset(12, 75),
     C.BlueDark
 )
 
 local walkModeButton = button(
     controlCard,
     "WALK",
-    UDim2.new(0.5, -20, 0, 27),
-    UDim2.new(0.5, 8, 0, 67),
+    UDim2.new(0.5, -20, 0, 32),
+    UDim2.new(0.5, 8, 0, 75),
     C.Lavender
 )
 walkModeButton.TextColor3 = C.Text
@@ -488,7 +488,7 @@ walkModeButton.TextColor3 = C.Text
 local candidateCard = card(
     finderPage,
     "CandidateCard",
-    UDim2.fromOffset(0, 311),
+    UDim2.fromOffset(0, 365),
     UDim2.new(1, 0, 0, 155)
 )
 
@@ -586,7 +586,7 @@ local repeatButton = button(
     finderPage,
     "REPEAT TP: OFF",
     UDim2.new(1, 0, 0, 38),
-    UDim2.fromOffset(0, 476),
+    UDim2.fromOffset(0, 530),
     C.BlueDark
 )
 
@@ -594,7 +594,7 @@ local repeatButton = button(
 local statusCard = card(
     finderPage,
     "StatusCard",
-    UDim2.fromOffset(0, 524),
+    UDim2.fromOffset(0, 578),
     UDim2.new(1, 0, 0, 65)
 )
 
@@ -620,7 +620,7 @@ local footer = label(
     content,
     "DRAG TO MOVE  •  CORNER TO RESIZE",
     UDim2.new(1, 0, 0, 17),
-    UDim2.fromOffset(0, 595),
+    UDim2.fromOffset(0, 650),
     9,
     C.SubText
 )
@@ -1359,4 +1359,4 @@ intervalValue.Text = string.format(
 statusLabel.Text = "●  READY"
 resultLabel.Text = "Search results: waiting..."
 
-print("[BLUE MOB FINDER] English UI + Separate Blacklist + Dual Movement Loaded.")
+print("[BLUE MOB FINDER] English UI, Blacklist, and Dual Movement Loaded.")
