@@ -23,8 +23,8 @@ local MIN_TELEPORT_DISTANCE = 1
 local MAX_TELEPORT_DISTANCE = 30
 local TELEPORT_DISTANCE_STEP = 1
 
-local MIN_WIDTH, MIN_HEIGHT = 340, 800
-local MAX_WIDTH, MAX_HEIGHT = 650, 850
+local MIN_WIDTH, MIN_HEIGHT = 340, 850
+local MAX_WIDTH, MAX_HEIGHT = 650, 900
 
 local scanning = false
 local repeatingTeleport = false
@@ -37,10 +37,11 @@ local teleportToken = 0
 local dragging = false
 local resizing = false
 local sliderDragging = false
+local distanceSliderDragging = false
 
 local dragStart, startPosition
 local resizeStart, startSize
-local dragInput, resizeInput, sliderInput
+local dragInput, resizeInput, sliderInput, distanceSliderInput
 
 local restoreIsDragging = false
 local restoreDidMove = false
@@ -178,8 +179,8 @@ end
 -- MAIN WINDOW
 local main = Instance.new("Frame")
 main.Name = "MainWindow"
-main.Size = UDim2.fromOffset(390, 800)
-main.Position = UDim2.new(0.5, -195, 0.5, -400)
+main.Size = UDim2.fromOffset(390, 850)
+main.Position = UDim2.new(0.5, -195, 0.5, -425)
 main.BackgroundColor3 = C.Background
 main.BackgroundTransparency = 0.04
 main.BorderSizePixel = 0
@@ -321,7 +322,7 @@ local intervalCard = card(
     finderPage,
     "TeleportSliderCard",
     UDim2.fromOffset(0, 115),
-    UDim2.new(1, 0, 0, 100)
+    UDim2.new(1, 0, 0, 150)
 )
 
 label(
@@ -385,59 +386,100 @@ sliderHitbox.Parent = sliderBack
 
 label(
     intervalCard,
-    "DISTANCE",
-    UDim2.fromOffset(78, 18),
-    UDim2.fromOffset(15, 75),
-    10,
-    C.SubText
+    "TELEPORT DISTANCE",
+    UDim2.new(0.65, 0, 0, 20),
+    UDim2.fromOffset(15, 77),
+    11,
+    C.BlueDark
 )
 
 local distanceValue = label(
     intervalCard,
     tostring(TELEPORT_DISTANCE) .. " studs",
-    UDim2.fromOffset(100, 18),
-    UDim2.new(1, -160, 0, 75),
-    11,
+    UDim2.new(0, 100, 0, 20),
+    UDim2.new(1, -115, 0, 77),
+    12,
     C.BlueDark
 )
 distanceValue.TextXAlignment = Enum.TextXAlignment.Right
 
-local distanceMinusButton = button(
-    intervalCard,
-    "−",
-    UDim2.fromOffset(28, 25),
-    UDim2.new(1, -78, 0, 71),
-    C.Lavender
-)
-distanceMinusButton.TextColor3 = C.Text
-distanceMinusButton.TextSize = 17
+local distanceSliderBack = Instance.new("Frame")
+distanceSliderBack.Name = "DistanceSlider"
+distanceSliderBack.Size = UDim2.new(1, -35, 0, 7)
+distanceSliderBack.Position = UDim2.fromOffset(17, 117)
+distanceSliderBack.BackgroundColor3 = Color3.fromRGB(198, 216, 245)
+distanceSliderBack.BorderSizePixel = 0
+distanceSliderBack.Parent = intervalCard
+corner(distanceSliderBack, 10)
 
-local distancePlusButton = button(
-    intervalCard,
-    "+",
-    UDim2.fromOffset(28, 25),
-    UDim2.new(1, -43, 0, 71),
-    C.Blue
-)
+local function distanceSliderPercent()
+    return (TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
+        / (MAX_TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
+end
 
-local function updateDistanceDisplay()
+local distanceSliderFill = Instance.new("Frame")
+distanceSliderFill.Size = UDim2.new(distanceSliderPercent(), 0, 1, 0)
+distanceSliderFill.BackgroundColor3 = C.Blue
+distanceSliderFill.BorderSizePixel = 0
+distanceSliderFill.Parent = distanceSliderBack
+corner(distanceSliderFill, 10)
+gradient(distanceSliderFill, C.Blue, C.Lavender, 0)
+
+local distanceSliderKnob = Instance.new("Frame")
+distanceSliderKnob.Size = UDim2.fromOffset(17, 17)
+distanceSliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+distanceSliderKnob.Position = UDim2.new(distanceSliderPercent(), 0, 0.5, 0)
+distanceSliderKnob.BackgroundColor3 = C.White
+distanceSliderKnob.BorderSizePixel = 0
+distanceSliderKnob.Parent = distanceSliderBack
+corner(distanceSliderKnob, 20)
+stroke(distanceSliderKnob, C.Blue, 2, 0)
+
+local distanceSliderHitbox = Instance.new("TextButton")
+distanceSliderHitbox.Name = "DistanceSliderHitbox"
+distanceSliderHitbox.Size = UDim2.new(1, 0, 0, 32)
+distanceSliderHitbox.Position = UDim2.fromOffset(0, -13)
+distanceSliderHitbox.BackgroundTransparency = 1
+distanceSliderHitbox.Text = ""
+distanceSliderHitbox.Parent = distanceSliderBack
+
+local function updateDistanceSlider(inputX)
+    local width = distanceSliderBack.AbsoluteSize.X
+    if width <= 0 then return end
+
+    local relative = math.clamp(
+        (inputX - distanceSliderBack.AbsolutePosition.X) / width,
+        0,
+        1
+    )
+
+    TELEPORT_DISTANCE = math.clamp(
+        math.floor(
+            MIN_TELEPORT_DISTANCE
+                + relative * (MAX_TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
+                + 0.5
+        ),
+        MIN_TELEPORT_DISTANCE,
+        MAX_TELEPORT_DISTANCE
+    )
+
+    local p = distanceSliderPercent()
+    distanceSliderFill.Size = UDim2.new(p, 0, 1, 0)
+    distanceSliderKnob.Position = UDim2.new(p, 0, 0.5, 0)
     distanceValue.Text = tostring(TELEPORT_DISTANCE) .. " studs"
 end
 
-distanceMinusButton.MouseButton1Click:Connect(function()
-    TELEPORT_DISTANCE = math.max(
-        MIN_TELEPORT_DISTANCE,
-        TELEPORT_DISTANCE - TELEPORT_DISTANCE_STEP
-    )
-    updateDistanceDisplay()
-end)
+distanceSliderHitbox.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
 
-distancePlusButton.MouseButton1Click:Connect(function()
-    TELEPORT_DISTANCE = math.min(
-        MAX_TELEPORT_DISTANCE,
-        TELEPORT_DISTANCE + TELEPORT_DISTANCE_STEP
-    )
-    updateDistanceDisplay()
+        distanceSliderDragging = true
+        distanceSliderInput =
+            input.UserInputType == Enum.UserInputType.Touch
+            and input or nil
+
+        updateDistanceSlider(input.Position.X)
+    end
 end)
 
 local function updateSlider(inputX)
@@ -487,7 +529,7 @@ end)
 local controlCard = card(
     finderPage,
     "ControlCard",
-    UDim2.fromOffset(0, 225),
+    UDim2.fromOffset(0, 275),
     UDim2.new(1, 0, 0, 130)
 )
 
@@ -529,7 +571,7 @@ walkModeButton.TextColor3 = C.Text
 local candidateCard = card(
     finderPage,
     "CandidateCard",
-    UDim2.fromOffset(0, 365),
+    UDim2.fromOffset(0, 415),
     UDim2.new(1, 0, 0, 155)
 )
 
@@ -627,7 +669,7 @@ local repeatButton = button(
     finderPage,
     "REPEAT TP: OFF",
     UDim2.new(1, 0, 0, 38),
-    UDim2.fromOffset(0, 530),
+    UDim2.fromOffset(0, 580),
     C.BlueDark
 )
 
@@ -635,7 +677,7 @@ local repeatButton = button(
 local statusCard = card(
     finderPage,
     "StatusCard",
-    UDim2.fromOffset(0, 578),
+    UDim2.fromOffset(0, 628),
     UDim2.new(1, 0, 0, 65)
 )
 
@@ -661,7 +703,7 @@ local footer = label(
     content,
     "DRAG TO MOVE  •  CORNER TO RESIZE",
     UDim2.new(1, 0, 0, 17),
-    UDim2.fromOffset(0, 650),
+    UDim2.fromOffset(0, 700),
     9,
     C.SubText
 )
@@ -1287,6 +1329,12 @@ UIS.InputChanged:Connect(function(input)
         updateSlider(input.Position.X)
     end
 
+    if distanceSliderDragging
+        and (mouse or (distanceSliderInput and input == distanceSliderInput)) then
+
+        updateDistanceSlider(input.Position.X)
+    end
+
     if dragging
         and (mouse or (dragInput and input == dragInput)) then
 
@@ -1370,6 +1418,11 @@ UIS.InputEnded:Connect(function(input)
     if mouseEnd or (touchEnd and sliderInput == input) then
         sliderDragging = false
         sliderInput = nil
+    end
+
+    if mouseEnd or (touchEnd and distanceSliderInput == input) then
+        distanceSliderDragging = false
+        distanceSliderInput = nil
     end
 
     if restoreIsDragging then
