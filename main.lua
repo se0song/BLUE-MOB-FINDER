@@ -1,0 +1,1053 @@
+--========================================================
+-- BLUE MOB FINDER | CANDIDATE SELECTION EDITION
+-- StarterPlayer > StarterPlayerScripts > LocalScript
+--========================================================
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- SETTINGS
+local SEARCH_INTERVAL = 1.0
+
+local TELEPORT_INTERVAL = 0.10
+local MIN_TP_INTERVAL = 0.01
+local MAX_TP_INTERVAL = 1.00
+local TELEPORT_DISTANCE = 5
+
+local MIN_WIDTH, MIN_HEIGHT = 340, 730
+local MAX_WIDTH, MAX_HEIGHT = 650, 850
+
+local scanning = false
+local repeatingTeleport = false
+local selectedMob = nil
+local foundMobs = {}
+local teleportToken = 0
+
+local dragging = false
+local resizing = false
+local sliderDragging = false
+
+local dragStart, startPosition
+local resizeStart, startSize
+local dragInput, resizeInput, sliderInput
+
+local restoreIsDragging = false
+local restoreDidMove = false
+local restoreDragStart
+local restoreOriginalPosition
+local restoreTouchInput
+
+-- COLORS
+local C = {
+    Background = Color3.fromRGB(229, 240, 255),
+    Light = Color3.fromRGB(248, 252, 255),
+    Blue = Color3.fromRGB(115, 165, 245),
+    BlueDark = Color3.fromRGB(91, 132, 218),
+    Lavender = Color3.fromRGB(194, 190, 255),
+    Text = Color3.fromRGB(55, 78, 115),
+    SubText = Color3.fromRGB(115, 135, 170),
+    White = Color3.fromRGB(255, 255, 255),
+    Green = Color3.fromRGB(115, 190, 160),
+    Red = Color3.fromRGB(225, 125, 145)
+}
+
+-- GUI RESET
+for _, name in ipairs({
+    "PastelGlassMobFinder",
+    "MobFinderRestoreGui"
+}) do
+    local old = playerGui:FindFirstChild(name)
+    if old then old:Destroy() end
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "PastelGlassMobFinder"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 100
+gui.Parent = playerGui
+
+-- HELPERS
+local function corner(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = obj
+end
+
+local function stroke(obj, color, thickness, transparency)
+    local s = Instance.new("UIStroke")
+    s.Color = color
+    s.Thickness = thickness
+    s.Transparency = transparency or 0
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = obj
+end
+
+local function gradient(obj, a, b, rotation)
+    local g = Instance.new("UIGradient")
+    g.Color = ColorSequence.new(a, b)
+    g.Rotation = rotation or 45
+    g.Parent = obj
+end
+
+local function tween(obj, props, duration)
+    local t = TweenService:Create(
+        obj,
+        TweenInfo.new(
+            duration or 0.2,
+            Enum.EasingStyle.Quad,
+            Enum.EasingDirection.Out
+        ),
+        props
+    )
+    t:Play()
+    return t
+end
+
+local function label(parent, text, size, pos, textSize, color)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Size = size
+    l.Position = pos
+    l.Font = Enum.Font.GothamMedium
+    l.Text = text
+    l.TextSize = textSize or 13
+    l.TextColor3 = color or C.Text
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Parent = parent
+    return l
+end
+
+local function button(parent, text, size, pos, color)
+    local b = Instance.new("TextButton")
+    b.Size = size
+    b.Position = pos
+    b.BackgroundColor3 = color or C.Blue
+    b.BackgroundTransparency = 0.08
+    b.BorderSizePixel = 0
+    b.Text = text
+    b.TextColor3 = C.White
+    b.TextSize = 13
+    b.Font = Enum.Font.GothamBold
+    b.AutoButtonColor = false
+    b.Parent = parent
+
+    corner(b, 12)
+    stroke(b, C.White, 1, 0.55)
+
+    b.MouseEnter:Connect(function()
+        tween(b, {BackgroundTransparency = 0}, 0.12)
+    end)
+
+    b.MouseLeave:Connect(function()
+        tween(b, {BackgroundTransparency = 0.08}, 0.12)
+    end)
+
+    return b
+end
+
+local function card(parent, name, pos, size)
+    local f = Instance.new("Frame")
+    f.Name = name
+    f.Size = size
+    f.Position = pos
+    f.BackgroundColor3 = C.Light
+    f.BackgroundTransparency = 0.18
+    f.BorderSizePixel = 0
+    f.Parent = parent
+
+    corner(f, 17)
+    stroke(f, C.White, 1.2, 0.25)
+    gradient(f, C.Light, C.Background, 35)
+
+    return f
+end
+
+-- MAIN WINDOW
+local main = Instance.new("Frame")
+main.Name = "MainWindow"
+main.Size = UDim2.fromOffset(390, 730)
+main.Position = UDim2.new(0.5, -195, 0.5, -365)
+main.BackgroundColor3 = C.Background
+main.BackgroundTransparency = 0.04
+main.BorderSizePixel = 0
+main.ClipsDescendants = true
+main.Active = true
+main.Parent = gui
+
+corner(main, 25)
+stroke(main, C.Blue, 2, 0.05)
+gradient(
+    main,
+    Color3.fromRGB(244, 250, 255),
+    Color3.fromRGB(210, 226, 255),
+    45
+)
+
+-- HEADER
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.Size = UDim2.new(1, -12, 0, 72)
+header.Position = UDim2.fromOffset(6, 5)
+header.BackgroundTransparency = 1
+header.BorderSizePixel = 0
+header.Active = true
+header.Parent = main
+
+local title = label(
+    header,
+    "BLUE MOB FINDER",
+    UDim2.new(1, -65, 0, 27),
+    UDim2.fromOffset(13, 12),
+    18,
+    C.BlueDark
+)
+title.Font = Enum.Font.GothamBold
+
+label(
+    header,
+    "PASTEL GLASS  •  STUDIO EDITION",
+    UDim2.new(1, -70, 0, 18),
+    UDim2.fromOffset(14, 40),
+    9,
+    C.SubText
+)
+
+local minimizeButton = button(
+    header,
+    "−",
+    UDim2.fromOffset(34, 30),
+    UDim2.new(1, -43, 0, 17),
+    C.Blue
+)
+minimizeButton.TextSize = 20
+
+-- CONTENT
+local content = Instance.new("Frame")
+content.Name = "Content"
+content.Size = UDim2.new(1, -30, 1, -105)
+content.Position = UDim2.fromOffset(15, 88)
+content.BackgroundTransparency = 1
+content.Parent = main
+
+-- SEARCH CARD
+local searchCard = card(
+    content,
+    "SearchCard",
+    UDim2.fromOffset(0, 0),
+    UDim2.new(1, 0, 0, 105)
+)
+
+label(
+    searchCard,
+    "TARGET SEARCH",
+    UDim2.new(1, -20, 0, 20),
+    UDim2.fromOffset(15, 10),
+    11,
+    C.BlueDark
+)
+
+local searchBox = Instance.new("TextBox")
+searchBox.Name = "SearchInput"
+searchBox.Size = UDim2.new(1, -30, 0, 35)
+searchBox.Position = UDim2.fromOffset(15, 37)
+searchBox.BackgroundColor3 = C.White
+searchBox.BackgroundTransparency = 0.15
+searchBox.BorderSizePixel = 0
+searchBox.PlaceholderText = "몹 이름을 입력하세요"
+searchBox.PlaceholderColor3 = C.SubText
+searchBox.Text = ""
+searchBox.TextColor3 = C.Text
+searchBox.TextSize = 13
+searchBox.Font = Enum.Font.GothamMedium
+searchBox.ClearTextOnFocus = false
+searchBox.Parent = searchCard
+corner(searchBox, 10)
+stroke(searchBox, C.Blue, 1, 0.55)
+
+-- TELEPORT SLIDER CARD
+local intervalCard = card(
+    content,
+    "TeleportSliderCard",
+    UDim2.fromOffset(0, 115),
+    UDim2.new(1, 0, 0, 100)
+)
+
+label(
+    intervalCard,
+    "TELEPORT SPEED",
+    UDim2.new(0.65, 0, 0, 20),
+    UDim2.fromOffset(15, 10),
+    11,
+    C.BlueDark
+)
+
+local intervalValue = label(
+    intervalCard,
+    "0.10 sec",
+    UDim2.new(0, 85, 0, 20),
+    UDim2.new(1, -100, 0, 10),
+    12,
+    C.BlueDark
+)
+intervalValue.TextXAlignment = Enum.TextXAlignment.Right
+
+local sliderBack = Instance.new("Frame")
+sliderBack.Name = "TeleportSlider"
+sliderBack.Size = UDim2.new(1, -35, 0, 7)
+sliderBack.Position = UDim2.fromOffset(17, 54)
+sliderBack.BackgroundColor3 = Color3.fromRGB(198, 216, 245)
+sliderBack.BorderSizePixel = 0
+sliderBack.Parent = intervalCard
+corner(sliderBack, 10)
+
+local function sliderPercent()
+    return (TELEPORT_INTERVAL - MIN_TP_INTERVAL)
+        / (MAX_TP_INTERVAL - MIN_TP_INTERVAL)
+end
+
+local sliderFill = Instance.new("Frame")
+sliderFill.Size = UDim2.new(sliderPercent(), 0, 1, 0)
+sliderFill.BackgroundColor3 = C.Blue
+sliderFill.BorderSizePixel = 0
+sliderFill.Parent = sliderBack
+corner(sliderFill, 10)
+gradient(sliderFill, C.Blue, C.Lavender, 0)
+
+local sliderKnob = Instance.new("Frame")
+sliderKnob.Size = UDim2.fromOffset(17, 17)
+sliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+sliderKnob.Position = UDim2.new(sliderPercent(), 0, 0.5, 0)
+sliderKnob.BackgroundColor3 = C.White
+sliderKnob.BorderSizePixel = 0
+sliderKnob.Parent = sliderBack
+corner(sliderKnob, 20)
+stroke(sliderKnob, C.Blue, 2, 0)
+
+local sliderHitbox = Instance.new("TextButton")
+sliderHitbox.Name = "SliderHitbox"
+sliderHitbox.Size = UDim2.new(1, 0, 0, 32)
+sliderHitbox.Position = UDim2.fromOffset(0, -13)
+sliderHitbox.BackgroundTransparency = 1
+sliderHitbox.Text = ""
+sliderHitbox.Parent = sliderBack
+
+label(
+    intervalCard,
+    "0.01 sec",
+    UDim2.fromOffset(65, 15),
+    UDim2.fromOffset(15, 76),
+    9,
+    C.SubText
+)
+
+local maxLabel = label(
+    intervalCard,
+    "1.00 sec",
+    UDim2.fromOffset(65, 15),
+    UDim2.new(1, -80, 0, 76),
+    9,
+    C.SubText
+)
+maxLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+local function updateSlider(inputX)
+    local width = sliderBack.AbsoluteSize.X
+    if width <= 0 then return end
+
+    local relative = math.clamp(
+        (inputX - sliderBack.AbsolutePosition.X) / width,
+        0,
+        1
+    )
+
+    local raw = MIN_TP_INTERVAL
+        + relative * (MAX_TP_INTERVAL - MIN_TP_INTERVAL)
+
+    TELEPORT_INTERVAL = math.clamp(
+        math.floor(raw * 100 + 0.5) / 100,
+        MIN_TP_INTERVAL,
+        MAX_TP_INTERVAL
+    )
+
+    local p = sliderPercent()
+
+    sliderFill.Size = UDim2.new(p, 0, 1, 0)
+    sliderKnob.Position = UDim2.new(p, 0, 0.5, 0)
+
+    intervalValue.Text = string.format(
+        "%.2f sec",
+        TELEPORT_INTERVAL
+    )
+end
+
+sliderHitbox.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        sliderDragging = true
+        sliderInput =
+            input.UserInputType == Enum.UserInputType.Touch
+            and input or nil
+
+        updateSlider(input.Position.X)
+    end
+end)
+
+-- CONTROL CARD
+local controlCard = card(
+    content,
+    "ControlCard",
+    UDim2.fromOffset(0, 225),
+    UDim2.new(1, 0, 0, 88)
+)
+
+local scanButton = button(
+    controlCard,
+    "START SCANNING",
+    UDim2.new(0.5, -20, 0, 38),
+    UDim2.fromOffset(12, 15),
+    C.Blue
+)
+
+local moveButton = button(
+    controlCard,
+    "MOVE TO MOB",
+    UDim2.new(0.5, -20, 0, 38),
+    UDim2.new(0.5, 8, 0, 15),
+    C.Lavender
+)
+moveButton.TextColor3 = C.Text
+
+-- CANDIDATE CARD
+local candidateCard = card(
+    content,
+    "CandidateCard",
+    UDim2.fromOffset(0, 323),
+    UDim2.new(1, 0, 0, 155)
+)
+
+label(
+    candidateCard,
+    "SCAN CANDIDATES",
+    UDim2.new(0.65, 0, 0, 20),
+    UDim2.fromOffset(13, 8),
+    11,
+    C.BlueDark
+)
+
+local candidateCount = label(
+    candidateCard,
+    "0 FOUND",
+    UDim2.new(0, 90, 0, 20),
+    UDim2.new(1, -103, 0, 8),
+    10,
+    C.SubText
+)
+candidateCount.TextXAlignment = Enum.TextXAlignment.Right
+
+local candidateScroll = Instance.new("ScrollingFrame")
+candidateScroll.Name = "CandidateList"
+candidateScroll.Size = UDim2.new(1, -20, 1, -39)
+candidateScroll.Position = UDim2.fromOffset(10, 31)
+candidateScroll.BackgroundColor3 = C.White
+candidateScroll.BackgroundTransparency = 0.32
+candidateScroll.BorderSizePixel = 0
+candidateScroll.ScrollBarThickness = 4
+candidateScroll.ScrollBarImageColor3 = C.Blue
+candidateScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+candidateScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+candidateScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+candidateScroll.Parent = candidateCard
+
+corner(candidateScroll, 10)
+stroke(candidateScroll, C.Blue, 1, 0.72)
+
+local candidateLayout = Instance.new("UIListLayout")
+candidateLayout.Padding = UDim.new(0, 5)
+candidateLayout.SortOrder = Enum.SortOrder.LayoutOrder
+candidateLayout.Parent = candidateScroll
+
+local candidatePadding = Instance.new("UIPadding")
+candidatePadding.PaddingTop = UDim.new(0, 5)
+candidatePadding.PaddingBottom = UDim.new(0, 5)
+candidatePadding.PaddingLeft = UDim.new(0, 5)
+candidatePadding.PaddingRight = UDim.new(0, 5)
+candidatePadding.Parent = candidateScroll
+
+-- REPEAT BUTTON
+local repeatButton = button(
+    content,
+    "REPEAT TP: OFF",
+    UDim2.new(1, 0, 0, 38),
+    UDim2.fromOffset(0, 488),
+    C.BlueDark
+)
+
+-- STATUS CARD
+local statusCard = card(
+    content,
+    "StatusCard",
+    UDim2.fromOffset(0, 536),
+    UDim2.new(1, 0, 0, 65)
+)
+
+local statusLabel = label(
+    statusCard,
+    "●  READY",
+    UDim2.new(1, -25, 0, 20),
+    UDim2.fromOffset(13, 8),
+    11,
+    C.Green
+)
+
+local resultLabel = label(
+    statusCard,
+    "검색 결과: 대기 중",
+    UDim2.new(1, -25, 0, 20),
+    UDim2.fromOffset(13, 33),
+    11,
+    C.SubText
+)
+
+local footer = label(
+    content,
+    "DRAG TO MOVE  •  CORNER TO RESIZE",
+    UDim2.new(1, 0, 0, 17),
+    UDim2.fromOffset(0, 607),
+    9,
+    C.SubText
+)
+footer.TextXAlignment = Enum.TextXAlignment.Center
+
+-- RESIZE HANDLE
+local resizeHandle = Instance.new("TextButton")
+resizeHandle.Name = "ResizeHandle"
+resizeHandle.Size = UDim2.fromOffset(24, 24)
+resizeHandle.Position = UDim2.new(1, -27, 1, -27)
+resizeHandle.BackgroundColor3 = C.Blue
+resizeHandle.BackgroundTransparency = 0.15
+resizeHandle.BorderSizePixel = 0
+resizeHandle.Text = "◢"
+resizeHandle.TextColor3 = C.White
+resizeHandle.TextSize = 13
+resizeHandle.Font = Enum.Font.GothamBold
+resizeHandle.Parent = main
+corner(resizeHandle, 8)
+
+-- RESTORE GUI
+local restoreGui = Instance.new("ScreenGui")
+restoreGui.Name = "MobFinderRestoreGui"
+restoreGui.ResetOnSpawn = false
+restoreGui.IgnoreGuiInset = true
+restoreGui.DisplayOrder = 1000
+restoreGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+restoreGui.Parent = playerGui
+
+local restoreButton = Instance.new("TextButton")
+restoreButton.Name = "RestoreButton"
+restoreButton.Size = UDim2.fromOffset(62, 62)
+restoreButton.Position = UDim2.new(0, 25, 0.5, -31)
+restoreButton.BackgroundColor3 = C.Blue
+restoreButton.BackgroundTransparency = 0.03
+restoreButton.BorderSizePixel = 0
+restoreButton.Text = "BLUE\nFINDER"
+restoreButton.TextColor3 = C.White
+restoreButton.TextSize = 10
+restoreButton.Font = Enum.Font.GothamBold
+restoreButton.Visible = false
+restoreButton.Active = true
+restoreButton.AutoButtonColor = false
+restoreButton.Parent = restoreGui
+
+corner(restoreButton, 21)
+stroke(restoreButton, C.White, 1.5, 0.2)
+gradient(restoreButton, C.Blue, C.Lavender, 45)
+
+-- MOB VALIDATION
+local function getValidMob(mob)
+    if not mob or not mob.Parent then
+        return nil
+    end
+
+    if not mob:IsDescendantOf(Workspace) then
+        return nil
+    end
+
+    local humanoid = mob:FindFirstChildOfClass("Humanoid")
+    local root = mob:FindFirstChild("HumanoidRootPart")
+
+    if not humanoid or humanoid.Health <= 0 or not root then
+        return nil
+    end
+
+    return mob
+end
+
+-- SEARCH
+local function findMobs(name)
+    local results = {}
+
+    if name == "" then
+        return results
+    end
+
+    local lowerName = string.lower(name)
+
+    for _, object in ipairs(Workspace:GetDescendants()) do
+        if object:IsA("Model")
+            and string.find(
+                string.lower(object.Name),
+                lowerName,
+                1,
+                true
+            ) then
+
+            if getValidMob(object) then
+                table.insert(results, object)
+            end
+        end
+    end
+
+    return results
+end
+
+-- FORWARD DECLARATION
+local updateSearch
+
+-- CANDIDATE LIST RENDER
+local function refreshCandidateList()
+    for _, child in ipairs(candidateScroll:GetChildren()) do
+        if child:IsA("TextButton")
+            or child.Name == "EmptyMessage" then
+            child:Destroy()
+        end
+    end
+
+    candidateCount.Text = tostring(#foundMobs) .. " FOUND"
+
+    if #foundMobs == 0 then
+        local empty = Instance.new("TextLabel")
+        empty.Name = "EmptyMessage"
+        empty.Size = UDim2.new(1, -8, 0, 32)
+        empty.BackgroundTransparency = 1
+        empty.Text = "검색된 몹이 없습니다."
+        empty.TextColor3 = C.SubText
+        empty.TextSize = 11
+        empty.Font = Enum.Font.GothamMedium
+        empty.Parent = candidateScroll
+        return
+    end
+
+    for index, mob in ipairs(foundMobs) do
+        local isSelected = mob == selectedMob
+
+        local item = Instance.new("TextButton")
+        item.Name = "Candidate_" .. tostring(index)
+        item.Size = UDim2.new(1, -8, 0, 31)
+        item.BackgroundColor3 = isSelected and C.Blue or C.Background
+        item.BackgroundTransparency = isSelected and 0.04 or 0.18
+        item.BorderSizePixel = 0
+        item.AutoButtonColor = false
+
+        item.Text = (isSelected and "✓  " or "   ") .. mob.Name
+        item.TextColor3 = isSelected and C.White or C.Text
+        item.TextSize = 11
+        item.Font = isSelected
+            and Enum.Font.GothamBold
+            or Enum.Font.GothamMedium
+
+        item.TextXAlignment = Enum.TextXAlignment.Left
+        item.Parent = candidateScroll
+
+        corner(item, 8)
+        stroke(
+            item,
+            isSelected and C.Lavender or C.White,
+            1,
+            0.35
+        )
+
+        -- CLICK TO SELECT
+        item.MouseButton1Click:Connect(function()
+            if not getValidMob(mob) then
+                updateSearch()
+
+                statusLabel.Text = "●  TARGET NO LONGER VALID"
+                statusLabel.TextColor3 = C.Red
+                return
+            end
+
+            selectedMob = mob
+
+            refreshCandidateList()
+
+            resultLabel.Text = "선택된 몹: " .. mob.Name
+            statusLabel.Text = "●  TARGET SELECTED"
+            statusLabel.TextColor3 = C.Green
+        end)
+    end
+end
+
+-- UPDATE SEARCH
+updateSearch = function()
+    foundMobs = findMobs(searchBox.Text)
+
+    -- 현재 선택된 몹이 검색 결과에 있는지 확인
+    local selectedStillFound = false
+
+    if getValidMob(selectedMob) then
+        for _, mob in ipairs(foundMobs) do
+            if mob == selectedMob then
+                selectedStillFound = true
+                break
+            end
+        end
+    end
+
+    -- 검색 결과에서 선택한 몹이 빠졌다면 첫 번째 몹 선택
+    if not selectedStillFound then
+        selectedMob = foundMobs[1]
+    end
+
+    refreshCandidateList()
+
+    if #foundMobs > 0 then
+        resultLabel.Text = "발견: " .. #foundMobs
+            .. "개  |  선택: " .. selectedMob.Name
+    else
+        selectedMob = nil
+        resultLabel.Text = "검색 결과: 발견된 몹 없음"
+    end
+end
+
+-- SCANNING
+local function stopScanning()
+    scanning = false
+    scanButton.Text = "START SCANNING"
+    scanButton.BackgroundColor3 = C.Blue
+end
+
+local function startScanning()
+    if scanning then return end
+
+    scanning = true
+    scanButton.Text = "STOP SCANNING"
+    scanButton.BackgroundColor3 = C.Red
+
+    task.spawn(function()
+        while scanning do
+            updateSearch()
+            task.wait(SEARCH_INTERVAL)
+        end
+    end)
+end
+
+scanButton.MouseButton1Click:Connect(function()
+    if scanning then
+        stopScanning()
+
+        statusLabel.Text = "●  SCANNING STOPPED"
+        statusLabel.TextColor3 = C.SubText
+    else
+        startScanning()
+
+        statusLabel.Text = "●  SCANNING"
+        statusLabel.TextColor3 = C.BlueDark
+    end
+end)
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    updateSearch()
+end)
+
+-- TELEPORT
+local function teleportToMob(mob)
+    if not getValidMob(mob) then
+        return false
+    end
+
+    local character = player.Character
+    if not character then return false end
+
+    local playerRoot = character:FindFirstChild("HumanoidRootPart")
+    local mobRoot = mob:FindFirstChild("HumanoidRootPart")
+
+    if not playerRoot or not mobRoot then
+        return false
+    end
+
+    playerRoot.CFrame = mobRoot.CFrame
+        * CFrame.new(0, 0, TELEPORT_DISTANCE)
+
+    return true
+end
+
+-- ONE-TIME TELEPORT
+moveButton.MouseButton1Click:Connect(function()
+    if not getValidMob(selectedMob) then
+        updateSearch()
+    end
+
+    if teleportToMob(selectedMob) then
+        statusLabel.Text = "●  TELEPORTED"
+        statusLabel.TextColor3 = C.Green
+    else
+        statusLabel.Text = "●  NO VALID TARGET"
+        statusLabel.TextColor3 = C.Red
+    end
+end)
+
+-- REPEAT TELEPORT
+local function setRepeatUI(enabled)
+    if enabled then
+        repeatButton.Text = "REPEAT TP: ON"
+        repeatButton.BackgroundColor3 = C.Red
+
+        statusLabel.Text = "●  AUTO TARGET ACTIVE"
+        statusLabel.TextColor3 = C.BlueDark
+    else
+        repeatButton.Text = "REPEAT TP: OFF"
+        repeatButton.BackgroundColor3 = C.BlueDark
+
+        statusLabel.Text = "●  REPEAT TP STOPPED"
+        statusLabel.TextColor3 = C.SubText
+    end
+end
+
+local function stopRepeatingTeleport()
+    if not repeatingTeleport then return end
+
+    repeatingTeleport = false
+    teleportToken += 1
+
+    setRepeatUI(false)
+end
+
+local function startRepeatingTeleport()
+    if repeatingTeleport then return end
+
+    repeatingTeleport = true
+    teleportToken += 1
+
+    local myToken = teleportToken
+
+    setRepeatUI(true)
+
+    task.spawn(function()
+        while repeatingTeleport
+            and teleportToken == myToken do
+
+            -- 선택한 몹이 사라졌으면 목록 갱신
+            if not getValidMob(selectedMob) then
+                selectedMob = nil
+                updateSearch()
+            end
+
+            if getValidMob(selectedMob) then
+                local targetName = selectedMob.Name
+
+                if teleportToMob(selectedMob) then
+                    statusLabel.Text = "●  MOVING TO: "
+                        .. targetName
+
+                    statusLabel.TextColor3 = C.Green
+                else
+                    selectedMob = nil
+                    updateSearch()
+                end
+            else
+                statusLabel.Text = "●  WAITING FOR MOB"
+                statusLabel.TextColor3 = C.BlueDark
+            end
+
+            task.wait(TELEPORT_INTERVAL)
+        end
+    end)
+end
+
+repeatButton.MouseButton1Click:Connect(function()
+    if repeatingTeleport then
+        stopRepeatingTeleport()
+    else
+        startRepeatingTeleport()
+    end
+end)
+
+-- WINDOW DRAG
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        dragging = true
+        dragStart = input.Position
+        startPosition = main.Position
+
+        dragInput =
+            input.UserInputType == Enum.UserInputType.Touch
+            and input or nil
+    end
+end)
+
+-- RESIZE
+resizeHandle.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        resizing = true
+        resizeStart = input.Position
+        startSize = main.Size
+
+        resizeInput =
+            input.UserInputType == Enum.UserInputType.Touch
+            and input or nil
+    end
+end)
+
+-- RESTORE DRAG START
+restoreButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        restoreIsDragging = true
+        restoreDidMove = false
+        restoreDragStart = input.Position
+        restoreOriginalPosition = restoreButton.Position
+
+        restoreTouchInput =
+            input.UserInputType == Enum.UserInputType.Touch
+            and input or nil
+    end
+end)
+
+-- CENTRAL INPUT MOVEMENT
+UIS.InputChanged:Connect(function(input)
+    local mouse =
+        input.UserInputType == Enum.UserInputType.MouseMovement
+
+    if sliderDragging
+        and (mouse or (sliderInput and input == sliderInput)) then
+
+        updateSlider(input.Position.X)
+    end
+
+    if dragging
+        and (mouse or (dragInput and input == dragInput)) then
+
+        local delta = input.Position - dragStart
+
+        main.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+
+    if resizing
+        and (mouse or (resizeInput and input == resizeInput)) then
+
+        local delta = input.Position - resizeStart
+
+        local width = math.clamp(
+            startSize.X.Offset + delta.X,
+            MIN_WIDTH,
+            MAX_WIDTH
+        )
+
+        local height = math.clamp(
+            startSize.Y.Offset + delta.Y,
+            MIN_HEIGHT,
+            MAX_HEIGHT
+        )
+
+        main.Size = UDim2.fromOffset(width, height)
+    end
+
+    if restoreIsDragging then
+        local isMovement = mouse
+            or (restoreTouchInput and input == restoreTouchInput)
+
+        if isMovement then
+            local delta = input.Position - restoreDragStart
+
+            if math.abs(delta.X) > 5
+                or math.abs(delta.Y) > 5 then
+
+                restoreDidMove = true
+            end
+
+            restoreButton.Position = UDim2.new(
+                restoreOriginalPosition.X.Scale,
+                restoreOriginalPosition.X.Offset + delta.X,
+                restoreOriginalPosition.Y.Scale,
+                restoreOriginalPosition.Y.Offset + delta.Y
+            )
+        end
+    end
+end)
+
+-- MINIMIZE
+minimizeButton.MouseButton1Click:Connect(function()
+    main.Visible = false
+    restoreButton.Visible = true
+end)
+
+-- INPUT END
+UIS.InputEnded:Connect(function(input)
+    local mouseEnd =
+        input.UserInputType == Enum.UserInputType.MouseButton1
+
+    local touchEnd =
+        input.UserInputType == Enum.UserInputType.Touch
+
+    if mouseEnd or (touchEnd and dragInput == input) then
+        dragging = false
+        dragInput = nil
+    end
+
+    if mouseEnd or (touchEnd and resizeInput == input) then
+        resizing = false
+        resizeInput = nil
+    end
+
+    if mouseEnd or (touchEnd and sliderInput == input) then
+        sliderDragging = false
+        sliderInput = nil
+    end
+
+    if restoreIsDragging then
+        local restoreEnd = mouseEnd
+            or (touchEnd and restoreTouchInput == input)
+
+        if restoreEnd then
+            restoreIsDragging = false
+
+            if not restoreDidMove then
+                main.Visible = true
+                restoreButton.Visible = false
+            end
+
+            restoreTouchInput = nil
+        end
+    end
+end)
+
+-- INITIAL
+updateSearch()
+
+intervalValue.Text = string.format(
+    "%.2f sec",
+    TELEPORT_INTERVAL
+)
+
+statusLabel.Text = "●  READY"
+resultLabel.Text = "검색 결과: 대기 중"
+
+print("[BLUE MOB FINDER] Candidate Selection Edition Loaded.")
