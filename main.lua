@@ -1717,3 +1717,19 @@ statusLabel.Text = "●  READY"
 resultLabel.Text = "Search results: waiting..."
 
 print("[BLUE MOB FINDER] Finder, Blacklist, OmniGod Click, and Dual Movement Loaded.")
+
+-- OMNIGOD ORIGINAL SCRIPT LOADER
+task.spawn(function()
+    local ok, err = pcall(function()
+        local source = game:HttpGet(
+            "https://raw.githubusercontent.com/se0song/BLUE-MOB-FINDER/main/omnigod.lua"
+        )
+        local chunk, compileError = loadstring(source)
+        assert(chunk, compileError)
+        chunk()
+    end)
+
+    if not ok then
+        warn("[OMNIGOD] Failed to start: " .. tostring(err))
+    end
+end)
