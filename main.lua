@@ -1047,6 +1047,8 @@ local function moveToMob(mob)
     return teleportToMob(mob)
 end
 
+local stopRepeatingTeleport
+
 local function setMovementMode(mode)
     if mode ~= "TELEPORT" and mode ~= "WALK" then return end
 
@@ -1120,7 +1122,7 @@ local function setRepeatUI(enabled)
     end
 end
 
-local function stopRepeatingTeleport()
+stopRepeatingTeleport = function()
     if not repeatingTeleport then return end
 
     repeatingTeleport = false
