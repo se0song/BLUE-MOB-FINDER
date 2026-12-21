@@ -25,7 +25,7 @@ local MIN_TELEPORT_DISTANCE = 1
 local MAX_TELEPORT_DISTANCE = 30
 local TELEPORT_DISTANCE_STEP = 1
 
--- AUTO CLICK SETTINGS
+-- OMNIGOD CLICK SETTINGS
 local AUTO_CLICK_INTERVAL = 0.10
 local MIN_CLICK_INTERVAL = 0.05
 local MAX_CLICK_INTERVAL = 2.00
@@ -265,7 +265,7 @@ tabBar.Parent = content
 
 local finderTab = button(tabBar, "FINDER", UDim2.new(1/3, -4, 1, 0), UDim2.fromOffset(0, 0), C.Blue)
 local blacklistTab = button(tabBar, "BLACKLIST", UDim2.new(1/3, -4, 1, 0), UDim2.new(1/3, 2, 0, 0), C.Lavender)
-local autoClickTab = button(tabBar, "AUTO CLICK", UDim2.new(1/3, -4, 1, 0), UDim2.new(2/3, 4, 0, 0), C.Lavender)
+local autoClickTab = button(tabBar, "OMNIGOD", UDim2.new(1/3, -4, 1, 0), UDim2.new(2/3, 4, 0, 0), C.Lavender)
 blacklistTab.TextColor3 = C.Text
 autoClickTab.TextColor3 = C.Text
 finderTab.TextSize = 11
@@ -300,14 +300,14 @@ local function setActiveTab(tabName)
     local showBlacklist = tabName == "BLACKLIST"
     finderPage.Visible = showFinder
     blacklistPage.Visible = showBlacklist
-    autoClickPage.Visible = tabName == "AUTO CLICK"
+    autoClickPage.Visible = tabName == "OMNIGOD"
 
     finderTab.BackgroundColor3 = showFinder and C.Blue or C.Lavender
     finderTab.TextColor3 = showFinder and C.White or C.Text
     blacklistTab.BackgroundColor3 = showBlacklist and C.Blue or C.Lavender
     blacklistTab.TextColor3 = showBlacklist and C.White or C.Text
-    autoClickTab.BackgroundColor3 = tabName == "AUTO CLICK" and C.Blue or C.Lavender
-    autoClickTab.TextColor3 = tabName == "AUTO CLICK" and C.White or C.Text
+    autoClickTab.BackgroundColor3 = tabName == "OMNIGOD" and C.Blue or C.Lavender
+    autoClickTab.TextColor3 = tabName == "OMNIGOD" and C.White or C.Text
 end
 
 finderTab.MouseButton1Click:Connect(function()
@@ -319,7 +319,7 @@ blacklistTab.MouseButton1Click:Connect(function()
 end)
 
 autoClickTab.MouseButton1Click:Connect(function()
-    setActiveTab("AUTO CLICK")
+    setActiveTab("OMNIGOD")
 end)
 
 -- SEARCH CARD
@@ -665,17 +665,17 @@ candidatePadding.Parent = candidateScroll
 
 -- AUTO CLICK PAGE
 local autoClickCard = card(autoClickPage, "AutoClickCard", UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 250))
-label(autoClickCard, "SCREEN AUTO CLICK", UDim2.new(1, -20, 0, 20), UDim2.fromOffset(15, 12), 12, C.BlueDark)
-local autoClickDescription = label(autoClickCard, "Add red markers, then drag each marker to a click location.", UDim2.new(1, -30, 0, 34), UDim2.fromOffset(15, 38), 10, C.SubText)
+label(autoClickCard, "OMNIGOD SCREEN CLICK", UDim2.new(1, -20, 0, 20), UDim2.fromOffset(15, 12), 12, C.BlueDark)
+local autoClickDescription = label(autoClickCard, "Add multiple red markers, drag them to targets, then start clicking.", UDim2.new(1, -30, 0, 34), UDim2.fromOffset(15, 38), 10, C.SubText)
 autoClickDescription.TextWrapped = true
 
-local pickPositionButton = button(autoClickCard, "ADD CLICK POINT", UDim2.new(0.62, -18, 0, 36), UDim2.fromOffset(15, 80), C.Blue)
+local pickPositionButton = button(autoClickCard, "ADD LOCATION", UDim2.new(0.62, -18, 0, 36), UDim2.fromOffset(15, 80), C.Blue)
 pickPositionButton.TextSize = 11
 local clearPointsButton = button(autoClickCard, "CLEAR", UDim2.new(0.38, -12, 0, 36), UDim2.new(0.62, 3, 0, 80), C.Red)
 clearPointsButton.TextSize = 11
 local autoClickPositionLabel = label(autoClickCard, "Click points: 0", UDim2.new(1, -30, 0, 20), UDim2.fromOffset(15, 124), 10, C.SubText)
 
-local autoClickToggleButton = button(autoClickCard, "START AUTO CLICK", UDim2.new(1, -30, 0, 38), UDim2.fromOffset(15, 158), C.Green)
+local autoClickToggleButton = button(autoClickCard, "START OMNIGOD", UDim2.new(1, -30, 0, 38), UDim2.fromOffset(15, 158), C.Green)
 autoClickToggleButton.TextSize = 11
 autoClickToggleButton.Active = false
 autoClickToggleButton.AutoButtonColor = false
@@ -795,7 +795,7 @@ local function setAutoClicking(enabled)
     autoClickToken += 1
     local token = autoClickToken
     if enabled then
-        autoClickToggleButton.Text = "STOP AUTO CLICK"
+        autoClickToggleButton.Text = "STOP OMNIGOD"
         autoClickToggleButton.BackgroundColor3 = C.Red
         task.spawn(function()
             while autoClicking and autoClickToken == token do
@@ -809,16 +809,16 @@ local function setAutoClicking(enabled)
                         local y = math.floor(center.Y + inset.Y)
 
                         -- Convert IgnoreGuiInset screen coordinates to input coordinates.
-                        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+                        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
                         task.wait(0.025)
-                        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+                        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
                         task.wait(AUTO_CLICK_INTERVAL)
                     end
                 end
             end
         end)
     else
-        autoClickToggleButton.Text = "START AUTO CLICK"
+        autoClickToggleButton.Text = "START OMNIGOD"
         autoClickToggleButton.BackgroundColor3 = C.Green
     end
 end
@@ -1716,4 +1716,4 @@ intervalValue.Text = string.format(
 statusLabel.Text = "●  READY"
 resultLabel.Text = "Search results: waiting..."
 
-print("[BLUE MOB FINDER] Finder, Blacklist, Auto Click, and Dual Movement Loaded.")
+print("[BLUE MOB FINDER] Finder, Blacklist, OmniGod Click, and Dual Movement Loaded.")
