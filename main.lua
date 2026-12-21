@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local PathfindingService = game:GetService("PathfindingService")
 
@@ -23,8 +24,12 @@ local MIN_TELEPORT_DISTANCE = 1
 local MAX_TELEPORT_DISTANCE = 30
 local TELEPORT_DISTANCE_STEP = 1
 
-local MIN_WIDTH, MIN_HEIGHT = 340, 850
-local MAX_WIDTH, MAX_HEIGHT = 650, 900
+local BODY_ANGLE = -45
+local MIN_BODY_ANGLE = -80
+local MAX_BODY_ANGLE = 0
+
+local MIN_WIDTH, MIN_HEIGHT = 340, 900
+local MAX_WIDTH, MAX_HEIGHT = 650, 1000
 
 local scanning = false
 local repeatingTeleport = false
@@ -38,16 +43,66 @@ local dragging = false
 local resizing = false
 local sliderDragging = false
 local distanceSliderDragging = false
+local angleSliderDragging = false
 
 local dragStart, startPosition
 local resizeStart, startSize
-local dragInput, resizeInput, sliderInput, distanceSliderInput
+local dragInput, resizeInput, sliderInput, distanceSliderInput, angleSliderInput
 
 local restoreIsDragging = false
 local restoreDidMove = false
 local restoreDragStart
 local restoreOriginalPosition
 local restoreTouchInput
+
+-- FULL-BODY ANGLE LOCK
+local applyBodyAngle
+
+applyBodyAngle = function()
+    local character = player.Character
+    if not character then return end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root or humanoid.Health <= 0 then return end
+
+    humanoid.AutoRotate = false
+
+    local look = root.CFrame.LookVector
+    local flatLook = Vector3.new(look.X, 0, look.Z)
+
+    if flatLook.Magnitude < 0.001 then
+        flatLook = Vector3.new(0, 0, -1)
+    else
+        flatLook = flatLook.Unit
+    end
+
+    local angle = math.rad(BODY_ANGLE)
+    local direction = (
+        flatLook * math.cos(angle)
+        + Vector3.new(0, math.sin(angle), 0)
+    ).Unit
+
+    root.CFrame = CFrame.lookAt(
+        root.Position,
+        root.Position + direction
+    )
+end
+
+RunService:BindToRenderStep(
+    "BlueMobFinderFullBodyAngle",
+    Enum.RenderPriority.Last.Value,
+    function()
+        applyBodyAngle()
+    end
+)
+
+player.CharacterAdded:Connect(function(character)
+    local humanoid = character:WaitForChild("Humanoid", 10)
+    if humanoid then
+        humanoid.AutoRotate = false
+    end
+end)
 
 -- COLORS
 local C = {
@@ -179,8 +234,8 @@ end
 -- MAIN WINDOW
 local main = Instance.new("Frame")
 main.Name = "MainWindow"
-main.Size = UDim2.fromOffset(390, 850)
-main.Position = UDim2.new(0.5, -195, 0.5, -425)
+main.Size = UDim2.fromOffset(390, 900)
+main.Position = UDim2.new(0.5, -195, 0.5, -450)
 main.BackgroundColor3 = C.Background
 main.BackgroundTransparency = 0.04
 main.BorderSizePixel = 0
@@ -322,7 +377,7 @@ local intervalCard = card(
     finderPage,
     "TeleportSliderCard",
     UDim2.fromOffset(0, 115),
-    UDim2.new(1, 0, 0, 150)
+    UDim2.new(1, 0, 0, 195)
 )
 
 label(
@@ -482,6 +537,106 @@ distanceSliderHitbox.InputBegan:Connect(function(input)
     end
 end)
 
+local function angleSliderPercent()
+    return (BODY_ANGLE - MIN_BODY_ANGLE)
+        / (MAX_BODY_ANGLE - MIN_BODY_ANGLE)
+end
+
+label(
+    intervalCard,
+    "FULL-BODY ANGLE",
+    UDim2.new(0.65, 0, 0, 20),
+    UDim2.fromOffset(15, 143),
+    11,
+    C.BlueDark
+)
+
+local angleValue = label(
+    intervalCard,
+    tostring(BODY_ANGLE) .. " deg",
+    UDim2.new(0, 100, 0, 20),
+    UDim2.new(1, -115, 0, 143),
+    12,
+    C.BlueDark
+)
+angleValue.TextXAlignment = Enum.TextXAlignment.Right
+
+local angleSliderBack = Instance.new("Frame")
+angleSliderBack.Name = "BodyAngleSlider"
+angleSliderBack.Size = UDim2.new(1, -35, 0, 7)
+angleSliderBack.Position = UDim2.fromOffset(17, 178)
+angleSliderBack.BackgroundColor3 = Color3.fromRGB(198, 216, 245)
+angleSliderBack.BorderSizePixel = 0
+angleSliderBack.Parent = intervalCard
+corner(angleSliderBack, 10)
+
+local angleSliderFill = Instance.new("Frame")
+angleSliderFill.Size = UDim2.new(angleSliderPercent(), 0, 1, 0)
+angleSliderFill.BackgroundColor3 = C.Blue
+angleSliderFill.BorderSizePixel = 0
+angleSliderFill.Parent = angleSliderBack
+corner(angleSliderFill, 10)
+gradient(angleSliderFill, C.Blue, C.Lavender, 0)
+
+local angleSliderKnob = Instance.new("Frame")
+angleSliderKnob.Size = UDim2.fromOffset(17, 17)
+angleSliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+angleSliderKnob.Position = UDim2.new(angleSliderPercent(), 0, 0.5, 0)
+angleSliderKnob.BackgroundColor3 = C.White
+angleSliderKnob.BorderSizePixel = 0
+angleSliderKnob.Parent = angleSliderBack
+corner(angleSliderKnob, 20)
+stroke(angleSliderKnob, C.Blue, 2, 0)
+
+local angleSliderHitbox = Instance.new("TextButton")
+angleSliderHitbox.Name = "BodyAngleSliderHitbox"
+angleSliderHitbox.Size = UDim2.new(1, 0, 0, 32)
+angleSliderHitbox.Position = UDim2.fromOffset(0, -13)
+angleSliderHitbox.BackgroundTransparency = 1
+angleSliderHitbox.Text = ""
+angleSliderHitbox.Parent = angleSliderBack
+
+local function updateAngleSlider(inputX)
+    local width = angleSliderBack.AbsoluteSize.X
+    if width <= 0 then return end
+
+    local relative = math.clamp(
+        (inputX - angleSliderBack.AbsolutePosition.X) / width,
+        0,
+        1
+    )
+
+    BODY_ANGLE = math.clamp(
+        math.floor(
+            MIN_BODY_ANGLE
+                + relative * (MAX_BODY_ANGLE - MIN_BODY_ANGLE)
+                + 0.5
+        ),
+        MIN_BODY_ANGLE,
+        MAX_BODY_ANGLE
+    )
+
+    local p = angleSliderPercent()
+    angleSliderFill.Size = UDim2.new(p, 0, 1, 0)
+    angleSliderKnob.Position = UDim2.new(p, 0, 0.5, 0)
+    angleValue.Text = tostring(BODY_ANGLE) .. " deg"
+
+    applyBodyAngle()
+end
+
+angleSliderHitbox.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        angleSliderDragging = true
+        angleSliderInput =
+            input.UserInputType == Enum.UserInputType.Touch
+            and input or nil
+
+        updateAngleSlider(input.Position.X)
+    end
+end)
+
 local function updateSlider(inputX)
     local width = sliderBack.AbsoluteSize.X
     if width <= 0 then return end
@@ -529,7 +684,7 @@ end)
 local controlCard = card(
     finderPage,
     "ControlCard",
-    UDim2.fromOffset(0, 275),
+    UDim2.fromOffset(0, 320),
     UDim2.new(1, 0, 0, 130)
 )
 
@@ -571,7 +726,7 @@ walkModeButton.TextColor3 = C.Text
 local candidateCard = card(
     finderPage,
     "CandidateCard",
-    UDim2.fromOffset(0, 415),
+    UDim2.fromOffset(0, 460),
     UDim2.new(1, 0, 0, 155)
 )
 
@@ -669,7 +824,7 @@ local repeatButton = button(
     finderPage,
     "REPEAT TP: OFF",
     UDim2.new(1, 0, 0, 38),
-    UDim2.fromOffset(0, 580),
+    UDim2.fromOffset(0, 625),
     C.BlueDark
 )
 
@@ -677,7 +832,7 @@ local repeatButton = button(
 local statusCard = card(
     finderPage,
     "StatusCard",
-    UDim2.fromOffset(0, 628),
+    UDim2.fromOffset(0, 673),
     UDim2.new(1, 0, 0, 65)
 )
 
@@ -703,7 +858,7 @@ local footer = label(
     content,
     "DRAG TO MOVE  •  CORNER TO RESIZE",
     UDim2.new(1, 0, 0, 17),
-    UDim2.fromOffset(0, 700),
+    UDim2.fromOffset(0, 745),
     9,
     C.SubText
 )
@@ -1099,6 +1254,7 @@ local function teleportToMob(mob)
     playerRoot.CFrame = mobRoot.CFrame
         * CFrame.new(0, 0, TELEPORT_DISTANCE)
 
+    applyBodyAngle()
     return true
 end
 
@@ -1335,6 +1491,12 @@ UIS.InputChanged:Connect(function(input)
         updateDistanceSlider(input.Position.X)
     end
 
+    if angleSliderDragging
+        and (mouse or (angleSliderInput and input == angleSliderInput)) then
+
+        updateAngleSlider(input.Position.X)
+    end
+
     if dragging
         and (mouse or (dragInput and input == dragInput)) then
 
@@ -1425,6 +1587,11 @@ UIS.InputEnded:Connect(function(input)
         distanceSliderInput = nil
     end
 
+    if mouseEnd or (touchEnd and angleSliderInput == input) then
+        angleSliderDragging = false
+        angleSliderInput = nil
+    end
+
     if restoreIsDragging then
         local restoreEnd = mouseEnd
             or (touchEnd and restoreTouchInput == input)
@@ -1453,4 +1620,4 @@ intervalValue.Text = string.format(
 statusLabel.Text = "●  READY"
 resultLabel.Text = "Search results: waiting..."
 
-print("[BLUE MOB FINDER] English UI, Blacklist, and Dual Movement Loaded.")
+print("[BLUE MOB FINDER] Full-body angle lock, Blacklist, and Dual Movement Loaded.")
