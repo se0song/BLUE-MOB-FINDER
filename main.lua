@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local PathfindingService = game:GetService("PathfindingService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -24,6 +25,7 @@ local MAX_WIDTH, MAX_HEIGHT = 650, 850
 
 local scanning = false
 local repeatingTeleport = false
+local movementMode = "TELEPORT"
 local selectedMob = nil
 local foundMobs = {}
 local blacklistedMobs = setmetatable({}, {__mode = "k"})
@@ -445,7 +447,7 @@ local controlCard = card(
     finderPage,
     "ControlCard",
     UDim2.fromOffset(0, 185),
-    UDim2.new(1, 0, 0, 88)
+    UDim2.new(1, 0, 0, 116)
 )
 
 local scanButton = button(
@@ -465,11 +467,28 @@ local moveButton = button(
 )
 moveButton.TextColor3 = C.Text
 
+local teleportModeButton = button(
+    controlCard,
+    "TELEPORT",
+    UDim2.new(0.5, -20, 0, 27),
+    UDim2.fromOffset(12, 67),
+    C.BlueDark
+)
+
+local walkModeButton = button(
+    controlCard,
+    "WALK",
+    UDim2.new(0.5, -20, 0, 27),
+    UDim2.new(0.5, 8, 0, 67),
+    C.Lavender
+)
+walkModeButton.TextColor3 = C.Text
+
 -- CANDIDATE CARD
 local candidateCard = card(
     finderPage,
     "CandidateCard",
-    UDim2.fromOffset(0, 283),
+    UDim2.fromOffset(0, 311),
     UDim2.new(1, 0, 0, 155)
 )
 
@@ -567,7 +586,7 @@ local repeatButton = button(
     finderPage,
     "REPEAT TP: OFF",
     UDim2.new(1, 0, 0, 38),
-    UDim2.fromOffset(0, 448),
+    UDim2.fromOffset(0, 476),
     C.BlueDark
 )
 
@@ -575,7 +594,7 @@ local repeatButton = button(
 local statusCard = card(
     finderPage,
     "StatusCard",
-    UDim2.fromOffset(0, 496),
+    UDim2.fromOffset(0, 524),
     UDim2.new(1, 0, 0, 65)
 )
 
@@ -601,7 +620,7 @@ local footer = label(
     content,
     "DRAG TO MOVE  •  CORNER TO RESIZE",
     UDim2.new(1, 0, 0, 17),
-    UDim2.fromOffset(0, 567),
+    UDim2.fromOffset(0, 595),
     9,
     C.SubText
 )
@@ -978,7 +997,7 @@ blacklistClearButton.MouseButton1Click:Connect(function()
     statusLabel.TextColor3 = C.Green
 end)
 
--- TELEPORT
+-- MOVEMENT
 local function teleportToMob(mob)
     if not getValidMob(mob) then
         return false
@@ -1000,14 +1019,77 @@ local function teleportToMob(mob)
     return true
 end
 
--- ONE-TIME TELEPORT
+local function walkToMob(mob)
+    if not getValidMob(mob) then
+        return false
+    end
+
+    local character = player.Character
+    if not character then return false end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local mobRoot = mob:FindFirstChild("HumanoidRootPart")
+
+    if not humanoid or humanoid.Health <= 0 or not mobRoot then
+        return false
+    end
+
+    local destination = (mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)).Position
+    humanoid:MoveTo(destination)
+    return true
+end
+
+local function moveToMob(mob)
+    if movementMode == "WALK" then
+        return walkToMob(mob)
+    end
+
+    return teleportToMob(mob)
+end
+
+local function setMovementMode(mode)
+    if mode ~= "TELEPORT" and mode ~= "WALK" then return end
+
+    movementMode = mode
+
+    teleportModeButton.BackgroundColor3 =
+        mode == "TELEPORT" and C.BlueDark or C.White
+    teleportModeButton.TextColor3 =
+        mode == "TELEPORT" and C.White or C.Text
+
+    walkModeButton.BackgroundColor3 =
+        mode == "WALK" and C.BlueDark or C.White
+    walkModeButton.TextColor3 =
+        mode == "WALK" and C.White or C.Text
+
+    moveButton.Text = mode == "WALK" and "WALK TO MOB" or "TELEPORT TO MOB"
+
+    if repeatingTeleport then
+        stopRepeatingTeleport()
+    end
+
+    statusLabel.Text = "●  MODE: " .. mode
+    statusLabel.TextColor3 = C.BlueDark
+end
+
+teleportModeButton.MouseButton1Click:Connect(function()
+    setMovementMode("TELEPORT")
+end)
+
+walkModeButton.MouseButton1Click:Connect(function()
+    setMovementMode("WALK")
+end)
+
+-- ONE-TIME MOVEMENT
 moveButton.MouseButton1Click:Connect(function()
     if not getValidMob(selectedMob) then
         updateSearch()
     end
 
-    if teleportToMob(selectedMob) then
-        statusLabel.Text = "●  TELEPORTED"
+    if moveToMob(selectedMob) then
+        statusLabel.Text = movementMode == "WALK"
+            and "●  WALKING TO TARGET"
+            or "●  TELEPORTED"
         statusLabel.TextColor3 = C.Green
     else
         statusLabel.Text = "●  NO VALID TARGET"
@@ -1015,19 +1097,25 @@ moveButton.MouseButton1Click:Connect(function()
     end
 end)
 
--- REPEAT TELEPORT
+-- REPEATED MOVEMENT
 local function setRepeatUI(enabled)
     if enabled then
-        repeatButton.Text = "REPEAT TP: ON"
+        repeatButton.Text = movementMode == "WALK"
+            and "REPEAT WALK: ON"
+            or "REPEAT TP: ON"
         repeatButton.BackgroundColor3 = C.Red
 
-        statusLabel.Text = "●  AUTO TARGET ACTIVE"
+        statusLabel.Text = movementMode == "WALK"
+            and "●  AUTO WALK ACTIVE"
+            or "●  AUTO TELEPORT ACTIVE"
         statusLabel.TextColor3 = C.BlueDark
     else
-        repeatButton.Text = "REPEAT TP: OFF"
+        repeatButton.Text = movementMode == "WALK"
+            and "REPEAT WALK: OFF"
+            or "REPEAT TP: OFF"
         repeatButton.BackgroundColor3 = C.BlueDark
 
-        statusLabel.Text = "●  REPEAT TP STOPPED"
+        statusLabel.Text = "●  REPEAT MOVEMENT STOPPED"
         statusLabel.TextColor3 = C.SubText
     end
 end
@@ -1037,6 +1125,14 @@ local function stopRepeatingTeleport()
 
     repeatingTeleport = false
     teleportToken += 1
+
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if movementMode == "WALK" and humanoid and root then
+        humanoid:MoveTo(root.Position)
+    end
 
     setRepeatUI(false)
 end
@@ -1052,10 +1148,7 @@ local function startRepeatingTeleport()
     setRepeatUI(true)
 
     task.spawn(function()
-        while repeatingTeleport
-            and teleportToken == myToken do
-
-            -- Refresh results if the selected mob is no longer valid
+        while repeatingTeleport and teleportToken == myToken do
             if not getValidMob(selectedMob) then
                 selectedMob = nil
                 updateSearch()
@@ -1064,10 +1157,10 @@ local function startRepeatingTeleport()
             if getValidMob(selectedMob) then
                 local targetName = selectedMob.Name
 
-                if teleportToMob(selectedMob) then
-                    statusLabel.Text = "●  MOVING TO: "
-                        .. targetName
-
+                if moveToMob(selectedMob) then
+                    statusLabel.Text = (movementMode == "WALK"
+                        and "●  WALKING TO: "
+                        or "●  MOVING TO: ") .. targetName
                     statusLabel.TextColor3 = C.Green
                 else
                     selectedMob = nil
@@ -1078,7 +1171,10 @@ local function startRepeatingTeleport()
                 statusLabel.TextColor3 = C.BlueDark
             end
 
-            task.wait(TELEPORT_INTERVAL)
+            local waitInterval = movementMode == "WALK"
+                and math.max(TELEPORT_INTERVAL, 0.25)
+                or TELEPORT_INTERVAL
+            task.wait(waitInterval)
         end
     end)
 end
@@ -1261,4 +1357,4 @@ intervalValue.Text = string.format(
 statusLabel.Text = "●  READY"
 resultLabel.Text = "Search results: waiting..."
 
-print("[BLUE MOB FINDER] Candidate Selection Edition Loaded.")
+print("[BLUE MOB FINDER] English UI + Separate Blacklist + Dual Movement Loaded.")
