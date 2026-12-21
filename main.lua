@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 local PathfindingService = game:GetService("PathfindingService")
 
 local player = Players.LocalPlayer
@@ -22,6 +23,18 @@ local TELEPORT_DISTANCE = 5
 local MIN_TELEPORT_DISTANCE = 1
 local MAX_TELEPORT_DISTANCE = 30
 local TELEPORT_DISTANCE_STEP = 1
+
+-- AUTO CLICK SETTINGS
+local AUTO_CLICK_INTERVAL = 0.10
+local MIN_CLICK_INTERVAL = 0.05
+local MAX_CLICK_INTERVAL = 2.00
+local autoClicking = false
+local autoClickPosition = nil
+local autoClickHasPosition = false
+local autoClickToken = 0
+local pickingPosition = false
+local clickSliderDragging = false
+local clickSliderInput
 
 local MIN_WIDTH, MIN_HEIGHT = 340, 850
 local MAX_WIDTH, MAX_HEIGHT = 650, 900
@@ -249,9 +262,14 @@ tabBar.Size = UDim2.new(1, 0, 0, 32)
 tabBar.BackgroundTransparency = 1
 tabBar.Parent = content
 
-local finderTab = button(tabBar, "FINDER", UDim2.new(0.5, -4, 1, 0), UDim2.fromOffset(0, 0), C.Blue)
-local blacklistTab = button(tabBar, "BLACKLIST", UDim2.new(0.5, -4, 1, 0), UDim2.new(0.5, 4, 0, 0), C.Lavender)
+local finderTab = button(tabBar, "FINDER", UDim2.new(1/3, -4, 1, 0), UDim2.fromOffset(0, 0), C.Blue)
+local blacklistTab = button(tabBar, "BLACKLIST", UDim2.new(1/3, -4, 1, 0), UDim2.new(1/3, 2, 0, 0), C.Lavender)
+local autoClickTab = button(tabBar, "AUTO CLICK", UDim2.new(1/3, -4, 1, 0), UDim2.new(2/3, 4, 0, 0), C.Lavender)
 blacklistTab.TextColor3 = C.Text
+autoClickTab.TextColor3 = C.Text
+finderTab.TextSize = 11
+blacklistTab.TextSize = 11
+autoClickTab.TextSize = 11
 
 local finderPage = Instance.new("Frame")
 finderPage.Name = "FinderPage"
@@ -268,18 +286,39 @@ blacklistPage.BackgroundTransparency = 1
 blacklistPage.Visible = false
 blacklistPage.Parent = content
 
+local autoClickPage = Instance.new("Frame")
+autoClickPage.Name = "AutoClickPage"
+autoClickPage.Size = UDim2.new(1, 0, 1, -38)
+autoClickPage.Position = UDim2.fromOffset(0, 38)
+autoClickPage.BackgroundTransparency = 1
+autoClickPage.Visible = false
+autoClickPage.Parent = content
+
 local function setActiveTab(tabName)
     local showFinder = tabName == "FINDER"
+    local showBlacklist = tabName == "BLACKLIST"
     finderPage.Visible = showFinder
-    blacklistPage.Visible = not showFinder
+    blacklistPage.Visible = showBlacklist
+    autoClickPage.Visible = tabName == "AUTO CLICK"
+
     finderTab.BackgroundColor3 = showFinder and C.Blue or C.Lavender
     finderTab.TextColor3 = showFinder and C.White or C.Text
-    blacklistTab.BackgroundColor3 = showFinder and C.Lavender or C.Blue
-    blacklistTab.TextColor3 = showFinder and C.Text or C.White
+    blacklistTab.BackgroundColor3 = showBlacklist and C.Blue or C.Lavender
+    blacklistTab.TextColor3 = showBlacklist and C.White or C.Text
+    autoClickTab.BackgroundColor3 = tabName == "AUTO CLICK" and C.Blue or C.Lavender
+    autoClickTab.TextColor3 = tabName == "AUTO CLICK" and C.White or C.Text
 end
 
 finderTab.MouseButton1Click:Connect(function()
     setActiveTab("FINDER")
+end)
+
+blacklistTab.MouseButton1Click:Connect(function()
+    setActiveTab("BLACKLIST")
+end)
+
+autoClickTab.MouseButton1Click:Connect(function()
+    setActiveTab("AUTO CLICK")
 end)
 
 -- SEARCH CARD
@@ -622,6 +661,153 @@ candidatePadding.PaddingBottom = UDim.new(0, 5)
 candidatePadding.PaddingLeft = UDim.new(0, 5)
 candidatePadding.PaddingRight = UDim.new(0, 5)
 candidatePadding.Parent = candidateScroll
+
+-- AUTO CLICK PAGE
+local autoClickCard = card(autoClickPage, "AutoClickCard", UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 220))
+label(autoClickCard, "SCREEN AUTO CLICK", UDim2.new(1, -20, 0, 20), UDim2.fromOffset(15, 12), 12, C.BlueDark)
+
+local autoClickDescription = label(autoClickCard, "Choose a screen position, then start or stop repeated clicks.", UDim2.new(1, -30, 0, 34), UDim2.fromOffset(15, 38), 10, C.SubText)
+autoClickDescription.TextWrapped = true
+
+local pickPositionButton = button(autoClickCard, "SELECT SCREEN POSITION", UDim2.new(1, -30, 0, 36), UDim2.fromOffset(15, 80), C.Blue)
+pickPositionButton.TextSize = 11
+
+local autoClickPositionLabel = label(autoClickCard, "Position: Not selected", UDim2.new(1, -30, 0, 20), UDim2.fromOffset(15, 123), 10, C.SubText)
+
+local autoClickToggleButton = button(autoClickCard, "START AUTO CLICK", UDim2.new(1, -30, 0, 38), UDim2.fromOffset(15, 151), C.Green)
+autoClickToggleButton.TextSize = 11
+autoClickToggleButton.Active = false
+autoClickToggleButton.AutoButtonColor = false
+
+local clickIntervalCard = card(autoClickPage, "ClickIntervalCard", UDim2.fromOffset(0, 230), UDim2.new(1, 0, 0, 105))
+label(clickIntervalCard, "CLICK INTERVAL", UDim2.new(0.65, 0, 0, 20), UDim2.fromOffset(15, 10), 11, C.BlueDark)
+local clickIntervalValue = label(clickIntervalCard, string.format("%.2f sec", AUTO_CLICK_INTERVAL), UDim2.new(0, 90, 0, 20), UDim2.new(1, -105, 0, 10), 11, C.BlueDark)
+clickIntervalValue.TextXAlignment = Enum.TextXAlignment.Right
+
+local clickSliderBack = Instance.new("Frame")
+clickSliderBack.Size = UDim2.new(1, -35, 0, 7)
+clickSliderBack.Position = UDim2.fromOffset(17, 53)
+clickSliderBack.BackgroundColor3 = Color3.fromRGB(198, 216, 245)
+clickSliderBack.BorderSizePixel = 0
+clickSliderBack.Parent = clickIntervalCard
+corner(clickSliderBack, 10)
+
+local function clickSliderPercent()
+    return (AUTO_CLICK_INTERVAL - MIN_CLICK_INTERVAL) / (MAX_CLICK_INTERVAL - MIN_CLICK_INTERVAL)
+end
+
+local clickSliderFill = Instance.new("Frame")
+clickSliderFill.Size = UDim2.new(clickSliderPercent(), 0, 1, 0)
+clickSliderFill.BackgroundColor3 = C.Blue
+clickSliderFill.BorderSizePixel = 0
+clickSliderFill.Parent = clickSliderBack
+corner(clickSliderFill, 10)
+gradient(clickSliderFill, C.Blue, C.Lavender, 0)
+
+local clickSliderKnob = Instance.new("Frame")
+clickSliderKnob.Size = UDim2.fromOffset(17, 17)
+clickSliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+clickSliderKnob.Position = UDim2.new(clickSliderPercent(), 0, 0.5, 0)
+clickSliderKnob.BackgroundColor3 = C.White
+clickSliderKnob.BorderSizePixel = 0
+clickSliderKnob.Parent = clickSliderBack
+corner(clickSliderKnob, 20)
+stroke(clickSliderKnob, C.Blue, 2, 0)
+
+local clickSliderHitbox = Instance.new("TextButton")
+clickSliderHitbox.Size = UDim2.new(1, 0, 0, 32)
+clickSliderHitbox.Position = UDim2.fromOffset(0, -13)
+clickSliderHitbox.BackgroundTransparency = 1
+clickSliderHitbox.Text = ""
+clickSliderHitbox.Parent = clickSliderBack
+
+local function updateClickSlider(inputX)
+    local width = clickSliderBack.AbsoluteSize.X
+    if width <= 0 then return end
+    local relative = math.clamp((inputX - clickSliderBack.AbsolutePosition.X) / width, 0, 1)
+    AUTO_CLICK_INTERVAL = MIN_CLICK_INTERVAL + relative * (MAX_CLICK_INTERVAL - MIN_CLICK_INTERVAL)
+    clickSliderFill.Size = UDim2.new(relative, 0, 1, 0)
+    clickSliderKnob.Position = UDim2.new(relative, 0, 0.5, 0)
+    clickIntervalValue.Text = string.format("%.2f sec", AUTO_CLICK_INTERVAL)
+end
+
+clickSliderHitbox.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        clickSliderDragging = true
+        clickSliderInput = input.UserInputType == Enum.UserInputType.Touch and input or nil
+        updateClickSlider(input.Position.X)
+    end
+end)
+
+local function setAutoClicking(enabled)
+    if enabled and not autoClickHasPosition then
+        autoClickPositionLabel.Text = "Position: Select a screen position first"
+        autoClickPositionLabel.TextColor3 = C.Red
+        return
+    end
+
+    autoClicking = enabled
+    autoClickToken += 1
+    local token = autoClickToken
+
+    if enabled then
+        autoClickToggleButton.Text = "STOP AUTO CLICK"
+        autoClickToggleButton.BackgroundColor3 = C.Red
+        task.spawn(function()
+            while autoClicking and autoClickToken == token do
+                local x, y = autoClickPosition.X, autoClickPosition.Y
+                VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+                task.wait(0.025)
+                VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+                task.wait(AUTO_CLICK_INTERVAL)
+            end
+        end)
+    else
+        autoClickToggleButton.Text = "START AUTO CLICK"
+        autoClickToggleButton.BackgroundColor3 = C.Green
+    end
+end
+
+pickPositionButton.MouseButton1Click:Connect(function()
+    if autoClicking then setAutoClicking(false) end
+    pickingPosition = not pickingPosition
+    if pickingPosition then
+        pickPositionButton.Text = "CLICK ANYWHERE TO SET POSITION"
+        pickPositionButton.BackgroundColor3 = C.Lavender
+        pickPositionButton.TextColor3 = C.Text
+        autoClickPositionLabel.Text = "Position: Waiting for screen selection..."
+    else
+        pickPositionButton.Text = "SELECT SCREEN POSITION"
+        pickPositionButton.BackgroundColor3 = C.Blue
+        pickPositionButton.TextColor3 = C.White
+        autoClickPositionLabel.Text = autoClickHasPosition
+            and string.format("Position: %d, %d", autoClickPosition.X, autoClickPosition.Y)
+            or "Position: Not selected"
+    end
+end)
+
+autoClickToggleButton.MouseButton1Click:Connect(function()
+    setAutoClicking(not autoClicking)
+end)
+
+UIS.InputBegan:Connect(function(input, gameProcessed)
+    if not pickingPosition then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1
+        and input.UserInputType ~= Enum.UserInputType.Touch then return end
+
+    local position = input.Position
+    local objects = playerGui:GetGuiObjectsAtPosition(position.X, position.Y)
+    if #objects > 0 then return end
+
+    autoClickPosition = Vector2.new(math.floor(position.X), math.floor(position.Y))
+    autoClickHasPosition = true
+    pickingPosition = false
+    pickPositionButton.Text = "SELECT SCREEN POSITION"
+    pickPositionButton.BackgroundColor3 = C.Blue
+    pickPositionButton.TextColor3 = C.White
+    autoClickPositionLabel.Text = string.format("Position: %d, %d", autoClickPosition.X, autoClickPosition.Y)
+    autoClickPositionLabel.TextColor3 = C.Green
+end)
 
 -- BLACKLIST PAGE
 local blacklistTitle = label(blacklistPage, "BLACKLIST MANAGER", UDim2.new(1, -20, 0, 24), UDim2.fromOffset(4, 4), 14, C.BlueDark)
@@ -1335,6 +1521,11 @@ UIS.InputChanged:Connect(function(input)
         updateDistanceSlider(input.Position.X)
     end
 
+    if clickSliderDragging
+        and (mouse or (clickSliderInput and input == clickSliderInput)) then
+        updateClickSlider(input.Position.X)
+    end
+
     if dragging
         and (mouse or (dragInput and input == dragInput)) then
 
@@ -1425,6 +1616,11 @@ UIS.InputEnded:Connect(function(input)
         distanceSliderInput = nil
     end
 
+    if mouseEnd or (touchEnd and clickSliderInput == input) then
+        clickSliderDragging = false
+        clickSliderInput = nil
+    end
+
     if restoreIsDragging then
         local restoreEnd = mouseEnd
             or (touchEnd and restoreTouchInput == input)
@@ -1453,4 +1649,4 @@ intervalValue.Text = string.format(
 statusLabel.Text = "●  READY"
 resultLabel.Text = "Search results: waiting..."
 
-print("[BLUE MOB FINDER] English UI, Blacklist, and Dual Movement Loaded.")
+print("[BLUE MOB FINDER] Finder, Blacklist, Auto Click, and Dual Movement Loaded.")
