@@ -577,7 +577,6 @@ local function refreshPositionControls()
     normalModeButton.BackgroundColor3 = downMode and C.Lavender or C.BlueDark
     normalModeButton.TextColor3 = downMode and C.Text or C.White
 
-    label -- keep existing label instance below updated
     local value = downMode and HEIGHT_OFFSET or TELEPORT_DISTANCE
     distanceTitle.Text = downMode and "HEIGHT OFFSET" or "TELEPORT DISTANCE"
     distanceValue.Text = tostring(value) .. " studs"
