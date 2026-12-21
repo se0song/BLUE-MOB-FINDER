@@ -19,6 +19,9 @@ local TELEPORT_INTERVAL = 0.10
 local MIN_TP_INTERVAL = 0.01
 local MAX_TP_INTERVAL = 1.00
 local TELEPORT_DISTANCE = 5
+local MIN_TELEPORT_DISTANCE = 1
+local MAX_TELEPORT_DISTANCE = 30
+local TELEPORT_DISTANCE_STEP = 1
 
 local MIN_WIDTH, MIN_HEIGHT = 340, 800
 local MAX_WIDTH, MAX_HEIGHT = 650, 850
@@ -382,22 +385,60 @@ sliderHitbox.Parent = sliderBack
 
 label(
     intervalCard,
-    "0.01 sec",
-    UDim2.fromOffset(65, 15),
-    UDim2.fromOffset(15, 76),
-    9,
+    "DISTANCE",
+    UDim2.fromOffset(78, 18),
+    UDim2.fromOffset(15, 75),
+    10,
     C.SubText
 )
 
-local maxLabel = label(
+local distanceValue = label(
     intervalCard,
-    "1.00 sec",
-    UDim2.fromOffset(65, 15),
-    UDim2.new(1, -80, 0, 76),
-    9,
-    C.SubText
+    tostring(TELEPORT_DISTANCE) .. " studs",
+    UDim2.fromOffset(100, 18),
+    UDim2.new(1, -160, 0, 75),
+    11,
+    C.BlueDark
 )
-maxLabel.TextXAlignment = Enum.TextXAlignment.Right
+distanceValue.TextXAlignment = Enum.TextXAlignment.Right
+
+local distanceMinusButton = button(
+    intervalCard,
+    "−",
+    UDim2.fromOffset(28, 25),
+    UDim2.new(1, -78, 0, 71),
+    C.Lavender
+)
+distanceMinusButton.TextColor3 = C.Text
+distanceMinusButton.TextSize = 17
+
+local distancePlusButton = button(
+    intervalCard,
+    "+",
+    UDim2.fromOffset(28, 25),
+    UDim2.new(1, -43, 0, 71),
+    C.Blue
+)
+
+local function updateDistanceDisplay()
+    distanceValue.Text = tostring(TELEPORT_DISTANCE) .. " studs"
+end
+
+distanceMinusButton.MouseButton1Click:Connect(function()
+    TELEPORT_DISTANCE = math.max(
+        MIN_TELEPORT_DISTANCE,
+        TELEPORT_DISTANCE - TELEPORT_DISTANCE_STEP
+    )
+    updateDistanceDisplay()
+end)
+
+distancePlusButton.MouseButton1Click:Connect(function()
+    TELEPORT_DISTANCE = math.min(
+        MAX_TELEPORT_DISTANCE,
+        TELEPORT_DISTANCE + TELEPORT_DISTANCE_STEP
+    )
+    updateDistanceDisplay()
+end)
 
 local function updateSlider(inputX)
     local width = sliderBack.AbsoluteSize.X
