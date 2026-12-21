@@ -1266,7 +1266,11 @@ local function teleportToMob(mob)
     playerRoot.Anchored = true
 
     if POSITION_MODE == "DOWN" then
-        playerRoot.CFrame = mobRoot.CFrame * CFrame.new(0, HEIGHT_OFFSET, 0)
+        -- Use world-space vertical height so the mob's pitch/roll cannot
+        -- push the player sideways or toward the feet direction.
+        local targetPosition = mobRoot.Position + Vector3.new(0, HEIGHT_OFFSET, 0)
+        local currentRotation = playerRoot.CFrame - playerRoot.Position
+        playerRoot.CFrame = CFrame.new(targetPosition) * currentRotation
     else
         playerRoot.CFrame = mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)
     end
@@ -1309,10 +1313,13 @@ local function walkToMob(mob)
         return false
     end
 
-    local offset = POSITION_MODE == "DOWN"
-        and CFrame.new(0, HEIGHT_OFFSET, 0)
-        or CFrame.new(0, 0, TELEPORT_DISTANCE)
-    local destination = (mobRoot.CFrame * offset).Position
+    local destination
+    if POSITION_MODE == "DOWN" then
+        -- Keep DOWN-mode movement on the world's Y axis.
+        destination = mobRoot.Position + Vector3.new(0, HEIGHT_OFFSET, 0)
+    else
+        destination = (mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)).Position
+    end
     humanoid:MoveTo(destination)
     return true
 end
