@@ -26,6 +26,7 @@ local scanning = false
 local repeatingTeleport = false
 local selectedMob = nil
 local foundMobs = {}
+local blacklistedMobs = setmetatable({}, {__mode = "k"})
 local teleportToken = 0
 
 local dragging = false
@@ -450,11 +451,23 @@ local candidateCount = label(
     10,
     C.SubText
 )
+candidateCount.Size = UDim2.fromOffset(65, 20)
+candidateCount.Position = UDim2.new(1, -166, 0, 8)
 candidateCount.TextXAlignment = Enum.TextXAlignment.Right
+
+local blacklistManageButton = button(
+    candidateCard,
+    "BLOCK LIST",
+    UDim2.fromOffset(82, 24),
+    UDim2.new(1, -94, 0, 6),
+    C.Lavender
+)
+blacklistManageButton.TextColor3 = C.Text
+blacklistManageButton.TextSize = 10
 
 local candidateScroll = Instance.new("ScrollingFrame")
 candidateScroll.Name = "CandidateList"
-candidateScroll.Size = UDim2.new(1, -20, 1, -39)
+candidateScroll.Size = UDim2.new(1, -20, 0, 78)
 candidateScroll.Position = UDim2.fromOffset(10, 31)
 candidateScroll.BackgroundColor3 = C.White
 candidateScroll.BackgroundTransparency = 0.32
@@ -480,6 +493,98 @@ candidatePadding.PaddingBottom = UDim.new(0, 5)
 candidatePadding.PaddingLeft = UDim.new(0, 5)
 candidatePadding.PaddingRight = UDim.new(0, 5)
 candidatePadding.Parent = candidateScroll
+
+local blacklistAddButton = button(
+    candidateCard,
+    "ADD SELECTED TO BLACKLIST",
+    UDim2.new(1, -20, 0, 27),
+    UDim2.fromOffset(10, 119),
+    C.BlueDark
+)
+blacklistAddButton.TextSize = 10
+
+-- BLACKLIST MANAGEMENT PANEL
+local blacklistPanel = Instance.new("Frame")
+blacklistPanel.Name = "BlacklistPanel"
+blacklistPanel.Size = UDim2.fromOffset(310, 350)
+blacklistPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+blacklistPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
+blacklistPanel.BackgroundColor3 = C.Background
+blacklistPanel.BackgroundTransparency = 0.02
+blacklistPanel.BorderSizePixel = 0
+blacklistPanel.Visible = false
+blacklistPanel.ZIndex = 50
+blacklistPanel.Parent = main
+corner(blacklistPanel, 20)
+stroke(blacklistPanel, C.Blue, 2, 0.05)
+gradient(blacklistPanel, C.Light, C.Background, 45)
+
+local blacklistTitle = label(
+    blacklistPanel,
+    "BLACKLIST MANAGER",
+    UDim2.new(1, -90, 0, 24),
+    UDim2.fromOffset(14, 12),
+    14,
+    C.BlueDark
+)
+blacklistTitle.Font = Enum.Font.GothamBold
+blacklistTitle.ZIndex = 51
+
+local blacklistCloseButton = button(
+    blacklistPanel,
+    "X",
+    UDim2.fromOffset(30, 28),
+    UDim2.new(1, -42, 0, 9),
+    C.Red
+)
+blacklistCloseButton.ZIndex = 51
+
+local blacklistCount = label(
+    blacklistPanel,
+    "0 BLOCKED",
+    UDim2.new(1, -28, 0, 18),
+    UDim2.fromOffset(14, 40),
+    10,
+    C.SubText
+)
+blacklistCount.ZIndex = 51
+
+local blacklistScroll = Instance.new("ScrollingFrame")
+blacklistScroll.Name = "BlacklistItems"
+blacklistScroll.Size = UDim2.new(1, -24, 1, -112)
+blacklistScroll.Position = UDim2.fromOffset(12, 64)
+blacklistScroll.BackgroundColor3 = C.White
+blacklistScroll.BackgroundTransparency = 0.28
+blacklistScroll.BorderSizePixel = 0
+blacklistScroll.ScrollBarThickness = 4
+blacklistScroll.ScrollBarImageColor3 = C.Blue
+blacklistScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+blacklistScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+blacklistScroll.ZIndex = 51
+blacklistScroll.Parent = blacklistPanel
+corner(blacklistScroll, 10)
+stroke(blacklistScroll, C.Blue, 1, 0.72)
+
+local blacklistLayout = Instance.new("UIListLayout")
+blacklistLayout.Padding = UDim.new(0, 5)
+blacklistLayout.SortOrder = Enum.SortOrder.LayoutOrder
+blacklistLayout.Parent = blacklistScroll
+
+local blacklistPadding = Instance.new("UIPadding")
+blacklistPadding.PaddingTop = UDim.new(0, 5)
+blacklistPadding.PaddingBottom = UDim.new(0, 5)
+blacklistPadding.PaddingLeft = UDim.new(0, 5)
+blacklistPadding.PaddingRight = UDim.new(0, 5)
+blacklistPadding.Parent = blacklistScroll
+
+local blacklistClearButton = button(
+    blacklistPanel,
+    "CLEAR ALL",
+    UDim2.new(1, -24, 0, 32),
+    UDim2.new(0, 12, 1, -42),
+    C.Red
+)
+blacklistClearButton.ZIndex = 51
 
 -- REPEAT BUTTON
 local repeatButton = button(
@@ -590,6 +695,11 @@ local function getValidMob(mob)
     return mob
 end
 
+-- BLACKLIST CHECK
+local function isBlacklisted(mob)
+    return mob ~= nil and blacklistedMobs[mob] == true
+end
+
 -- SEARCH
 local function findMobs(name)
     local results = {}
@@ -609,7 +719,7 @@ local function findMobs(name)
                 true
             ) then
 
-            if getValidMob(object) then
+            if getValidMob(object) and not isBlacklisted(object) then
                 table.insert(results, object)
             end
         end
@@ -620,6 +730,96 @@ end
 
 -- FORWARD DECLARATION
 local updateSearch
+
+-- BLACKLIST LIST RENDER
+local function refreshBlacklistList()
+    for _, child in ipairs(blacklistScroll:GetChildren()) do
+        if child:IsA("Frame") or child.Name == "BlacklistEmptyMessage" then
+            child:Destroy()
+        end
+    end
+
+    local entries = {}
+
+    for mob in pairs(blacklistedMobs) do
+        if mob and mob.Parent and mob:IsDescendantOf(Workspace) then
+            table.insert(entries, mob)
+        else
+            blacklistedMobs[mob] = nil
+        end
+    end
+
+    table.sort(entries, function(a, b)
+        local aName = a:GetFullName()
+        local bName = b:GetFullName()
+        return string.lower(aName) < string.lower(bName)
+    end)
+
+    blacklistCount.Text = tostring(#entries) .. " BLOCKED"
+
+    if #entries == 0 then
+        local empty = Instance.new("TextLabel")
+        empty.Name = "BlacklistEmptyMessage"
+        empty.Size = UDim2.new(1, -8, 0, 38)
+        empty.BackgroundTransparency = 1
+        empty.Text = "블랙리스트가 비어 있습니다."
+        empty.TextColor3 = C.SubText
+        empty.TextSize = 11
+        empty.Font = Enum.Font.GothamMedium
+        empty.ZIndex = 52
+        empty.Parent = blacklistScroll
+        return
+    end
+
+    for index, mob in ipairs(entries) do
+        local row = Instance.new("Frame")
+        row.Name = "BlockedMob_" .. tostring(index)
+        row.Size = UDim2.new(1, -8, 0, 34)
+        row.BackgroundColor3 = C.Background
+        row.BackgroundTransparency = 0.12
+        row.BorderSizePixel = 0
+        row.ZIndex = 52
+        row.Parent = blacklistScroll
+        corner(row, 8)
+        stroke(row, C.White, 1, 0.4)
+
+        local nameLabel = Instance.new("TextLabel")
+        nameLabel.Size = UDim2.new(1, -76, 1, 0)
+        nameLabel.Position = UDim2.fromOffset(8, 0)
+        nameLabel.BackgroundTransparency = 1
+        nameLabel.Text = mob.Name
+        nameLabel.TextColor3 = C.Text
+        nameLabel.TextSize = 10
+        nameLabel.Font = Enum.Font.GothamMedium
+        nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+        nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+        nameLabel.ZIndex = 53
+        nameLabel.Parent = row
+
+        local removeButton = Instance.new("TextButton")
+        removeButton.Size = UDim2.fromOffset(62, 24)
+        removeButton.Position = UDim2.new(1, -68, 0.5, -12)
+        removeButton.BackgroundColor3 = C.Lavender
+        removeButton.BorderSizePixel = 0
+        removeButton.Text = "REMOVE"
+        removeButton.TextColor3 = C.Text
+        removeButton.TextSize = 9
+        removeButton.Font = Enum.Font.GothamBold
+        removeButton.AutoButtonColor = false
+        removeButton.ZIndex = 53
+        removeButton.Parent = row
+        corner(removeButton, 7)
+
+        removeButton.MouseButton1Click:Connect(function()
+            blacklistedMobs[mob] = nil
+            refreshBlacklistList()
+            updateSearch()
+
+            statusLabel.Text = "●  BLACKLIST ITEM REMOVED"
+            statusLabel.TextColor3 = C.Green
+        end)
+    end
+end
 
 -- CANDIDATE LIST RENDER
 local function refreshCandidateList()
@@ -765,6 +965,46 @@ end)
 
 searchBox:GetPropertyChangedSignal("Text"):Connect(function()
     updateSearch()
+end)
+
+-- ADD SELECTED MOB TO BLACKLIST
+blacklistAddButton.MouseButton1Click:Connect(function()
+    if not getValidMob(selectedMob) then
+        updateSearch()
+        statusLabel.Text = "●  SELECT A VALID MOB"
+        statusLabel.TextColor3 = C.Red
+        return
+    end
+
+    local blockedMob = selectedMob
+    blacklistedMobs[blockedMob] = true
+    selectedMob = nil
+
+    updateSearch()
+    refreshBlacklistList()
+
+    statusLabel.Text = "●  MOB ADDED TO BLACKLIST"
+    statusLabel.TextColor3 = C.Green
+end)
+
+-- OPEN / CLOSE BLACKLIST MANAGER
+blacklistManageButton.MouseButton1Click:Connect(function()
+    refreshBlacklistList()
+    blacklistPanel.Visible = true
+end)
+
+blacklistCloseButton.MouseButton1Click:Connect(function()
+    blacklistPanel.Visible = false
+end)
+
+-- CLEAR BLACKLIST
+blacklistClearButton.MouseButton1Click:Connect(function()
+    blacklistedMobs = setmetatable({}, {__mode = "k"})
+    refreshBlacklistList()
+    updateSearch()
+
+    statusLabel.Text = "●  BLACKLIST CLEARED"
+    statusLabel.TextColor3 = C.Green
 end)
 
 -- TELEPORT
