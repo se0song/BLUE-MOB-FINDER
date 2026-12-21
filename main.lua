@@ -237,9 +237,48 @@ content.Position = UDim2.fromOffset(15, 88)
 content.BackgroundTransparency = 1
 content.Parent = main
 
+local tabBar = Instance.new("Frame")
+tabBar.Name = "TabBar"
+tabBar.Size = UDim2.new(1, 0, 0, 32)
+tabBar.BackgroundTransparency = 1
+tabBar.Parent = content
+
+local finderTab = button(tabBar, "FINDER", UDim2.new(0.5, -4, 1, 0), UDim2.fromOffset(0, 0), C.Blue)
+local blacklistTab = button(tabBar, "BLACKLIST", UDim2.new(0.5, -4, 1, 0), UDim2.new(0.5, 4, 0, 0), C.Lavender)
+blacklistTab.TextColor3 = C.Text
+
+local finderPage = Instance.new("Frame")
+finderPage.Name = "FinderPage"
+finderPage.Size = UDim2.new(1, 0, 1, -38)
+finderPage.Position = UDim2.fromOffset(0, 38)
+finderPage.BackgroundTransparency = 1
+finderPage.Parent = content
+
+local blacklistPage = Instance.new("Frame")
+blacklistPage.Name = "BlacklistPage"
+blacklistPage.Size = UDim2.new(1, 0, 1, -38)
+blacklistPage.Position = UDim2.fromOffset(0, 38)
+blacklistPage.BackgroundTransparency = 1
+blacklistPage.Visible = false
+blacklistPage.Parent = content
+
+local function setActiveTab(tabName)
+    local showFinder = tabName == "FINDER"
+    finderPage.Visible = showFinder
+    blacklistPage.Visible = not showFinder
+    finderTab.BackgroundColor3 = showFinder and C.Blue or C.Lavender
+    finderTab.TextColor3 = showFinder and C.White or C.Text
+    blacklistTab.BackgroundColor3 = showFinder and C.Lavender or C.Blue
+    blacklistTab.TextColor3 = showFinder and C.Text or C.White
+end
+
+finderTab.MouseButton1Click:Connect(function()
+    setActiveTab("FINDER")
+end)
+
 -- SEARCH CARD
 local searchCard = card(
-    content,
+    finderPage,
     "SearchCard",
     UDim2.fromOffset(0, 0),
     UDim2.new(1, 0, 0, 105)
@@ -261,7 +300,7 @@ searchBox.Position = UDim2.fromOffset(15, 37)
 searchBox.BackgroundColor3 = C.White
 searchBox.BackgroundTransparency = 0.15
 searchBox.BorderSizePixel = 0
-searchBox.PlaceholderText = "몹 이름을 입력하세요"
+searchBox.PlaceholderText = "Enter mob name..."
 searchBox.PlaceholderColor3 = C.SubText
 searchBox.Text = ""
 searchBox.TextColor3 = C.Text
@@ -274,9 +313,9 @@ stroke(searchBox, C.Blue, 1, 0.55)
 
 -- TELEPORT SLIDER CARD
 local intervalCard = card(
-    content,
+    finderPage,
     "TeleportSliderCard",
-    UDim2.fromOffset(0, 115),
+    UDim2.fromOffset(0, 75),
     UDim2.new(1, 0, 0, 100)
 )
 
@@ -403,9 +442,9 @@ end)
 
 -- CONTROL CARD
 local controlCard = card(
-    content,
+    finderPage,
     "ControlCard",
-    UDim2.fromOffset(0, 225),
+    UDim2.fromOffset(0, 185),
     UDim2.new(1, 0, 0, 88)
 )
 
@@ -428,9 +467,9 @@ moveButton.TextColor3 = C.Text
 
 -- CANDIDATE CARD
 local candidateCard = card(
-    content,
+    finderPage,
     "CandidateCard",
-    UDim2.fromOffset(0, 323),
+    UDim2.fromOffset(0, 283),
     UDim2.new(1, 0, 0, 155)
 )
 
@@ -451,23 +490,11 @@ local candidateCount = label(
     10,
     C.SubText
 )
-candidateCount.Size = UDim2.fromOffset(65, 20)
-candidateCount.Position = UDim2.new(1, -166, 0, 8)
 candidateCount.TextXAlignment = Enum.TextXAlignment.Right
-
-local blacklistManageButton = button(
-    candidateCard,
-    "BLOCK LIST",
-    UDim2.fromOffset(82, 24),
-    UDim2.new(1, -94, 0, 6),
-    C.Lavender
-)
-blacklistManageButton.TextColor3 = C.Text
-blacklistManageButton.TextSize = 10
 
 local candidateScroll = Instance.new("ScrollingFrame")
 candidateScroll.Name = "CandidateList"
-candidateScroll.Size = UDim2.new(1, -20, 0, 78)
+candidateScroll.Size = UDim2.new(1, -20, 1, -39)
 candidateScroll.Position = UDim2.fromOffset(10, 31)
 candidateScroll.BackgroundColor3 = C.White
 candidateScroll.BackgroundTransparency = 0.32
@@ -494,65 +521,22 @@ candidatePadding.PaddingLeft = UDim.new(0, 5)
 candidatePadding.PaddingRight = UDim.new(0, 5)
 candidatePadding.Parent = candidateScroll
 
-local blacklistAddButton = button(
-    candidateCard,
-    "ADD SELECTED TO BLACKLIST",
-    UDim2.new(1, -20, 0, 27),
-    UDim2.fromOffset(10, 119),
-    C.BlueDark
-)
-blacklistAddButton.TextSize = 10
-
--- BLACKLIST MANAGEMENT PANEL
-local blacklistPanel = Instance.new("Frame")
-blacklistPanel.Name = "BlacklistPanel"
-blacklistPanel.Size = UDim2.fromOffset(310, 350)
-blacklistPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-blacklistPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
-blacklistPanel.BackgroundColor3 = C.Background
-blacklistPanel.BackgroundTransparency = 0.02
-blacklistPanel.BorderSizePixel = 0
-blacklistPanel.Visible = false
-blacklistPanel.ZIndex = 50
-blacklistPanel.Parent = main
-corner(blacklistPanel, 20)
-stroke(blacklistPanel, C.Blue, 2, 0.05)
-gradient(blacklistPanel, C.Light, C.Background, 45)
-
-local blacklistTitle = label(
-    blacklistPanel,
-    "BLACKLIST MANAGER",
-    UDim2.new(1, -90, 0, 24),
-    UDim2.fromOffset(14, 12),
-    14,
-    C.BlueDark
-)
+-- BLACKLIST PAGE
+local blacklistTitle = label(blacklistPage, "BLACKLIST MANAGER", UDim2.new(1, -20, 0, 24), UDim2.fromOffset(4, 4), 14, C.BlueDark)
 blacklistTitle.Font = Enum.Font.GothamBold
-blacklistTitle.ZIndex = 51
 
-local blacklistCloseButton = button(
-    blacklistPanel,
-    "X",
-    UDim2.fromOffset(30, 28),
-    UDim2.new(1, -42, 0, 9),
-    C.Red
-)
-blacklistCloseButton.ZIndex = 51
+local blacklistDescription = label(blacklistPage, "Blocked instances are excluded from Finder results.", UDim2.new(1, -8, 0, 30), UDim2.fromOffset(4, 29), 10, C.SubText)
+blacklistDescription.TextWrapped = true
 
-local blacklistCount = label(
-    blacklistPanel,
-    "0 BLOCKED",
-    UDim2.new(1, -28, 0, 18),
-    UDim2.fromOffset(14, 40),
-    10,
-    C.SubText
-)
-blacklistCount.ZIndex = 51
+local blacklistAddButton = button(blacklistPage, "BLOCK SELECTED TARGET", UDim2.new(1, 0, 0, 36), UDim2.fromOffset(0, 66), C.BlueDark)
+blacklistAddButton.TextSize = 11
+
+local blacklistCount = label(blacklistPage, "0 BLOCKED", UDim2.new(1, -8, 0, 20), UDim2.fromOffset(4, 110), 10, C.SubText)
 
 local blacklistScroll = Instance.new("ScrollingFrame")
 blacklistScroll.Name = "BlacklistItems"
-blacklistScroll.Size = UDim2.new(1, -24, 1, -112)
-blacklistScroll.Position = UDim2.fromOffset(12, 64)
+blacklistScroll.Size = UDim2.new(1, 0, 1, -180)
+blacklistScroll.Position = UDim2.fromOffset(0, 136)
 blacklistScroll.BackgroundColor3 = C.White
 blacklistScroll.BackgroundTransparency = 0.28
 blacklistScroll.BorderSizePixel = 0
@@ -560,9 +544,8 @@ blacklistScroll.ScrollBarThickness = 4
 blacklistScroll.ScrollBarImageColor3 = C.Blue
 blacklistScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 blacklistScroll.ScrollingDirection = Enum.ScrollingDirection.Y
-blacklistScroll.ZIndex = 51
-blacklistScroll.Parent = blacklistPanel
-corner(blacklistScroll, 10)
+blacklistScroll.Parent = blacklistPage
+corner(blacklistScroll, 12)
 stroke(blacklistScroll, C.Blue, 1, 0.72)
 
 local blacklistLayout = Instance.new("UIListLayout")
@@ -577,29 +560,22 @@ blacklistPadding.PaddingLeft = UDim.new(0, 5)
 blacklistPadding.PaddingRight = UDim.new(0, 5)
 blacklistPadding.Parent = blacklistScroll
 
-local blacklistClearButton = button(
-    blacklistPanel,
-    "CLEAR ALL",
-    UDim2.new(1, -24, 0, 32),
-    UDim2.new(0, 12, 1, -42),
-    C.Red
-)
-blacklistClearButton.ZIndex = 51
+local blacklistClearButton = button(blacklistPage, "CLEAR ALL", UDim2.new(1, 0, 0, 34), UDim2.new(0, 0, 1, -38), C.Red)
 
 -- REPEAT BUTTON
 local repeatButton = button(
-    content,
+    finderPage,
     "REPEAT TP: OFF",
     UDim2.new(1, 0, 0, 38),
-    UDim2.fromOffset(0, 488),
+    UDim2.fromOffset(0, 448),
     C.BlueDark
 )
 
 -- STATUS CARD
 local statusCard = card(
-    content,
+    finderPage,
     "StatusCard",
-    UDim2.fromOffset(0, 536),
+    UDim2.fromOffset(0, 496),
     UDim2.new(1, 0, 0, 65)
 )
 
@@ -614,7 +590,7 @@ local statusLabel = label(
 
 local resultLabel = label(
     statusCard,
-    "검색 결과: 대기 중",
+    "Search results: waiting...",
     UDim2.new(1, -25, 0, 20),
     UDim2.fromOffset(13, 33),
     11,
@@ -625,7 +601,7 @@ local footer = label(
     content,
     "DRAG TO MOVE  •  CORNER TO RESIZE",
     UDim2.new(1, 0, 0, 17),
-    UDim2.fromOffset(0, 607),
+    UDim2.fromOffset(0, 567),
     9,
     C.SubText
 )
@@ -762,7 +738,7 @@ local function refreshBlacklistList()
         empty.Name = "BlacklistEmptyMessage"
         empty.Size = UDim2.new(1, -8, 0, 38)
         empty.BackgroundTransparency = 1
-        empty.Text = "블랙리스트가 비어 있습니다."
+        empty.Text = "The blacklist is empty."
         empty.TextColor3 = C.SubText
         empty.TextSize = 11
         empty.Font = Enum.Font.GothamMedium
@@ -821,6 +797,11 @@ local function refreshBlacklistList()
     end
 end
 
+blacklistTab.MouseButton1Click:Connect(function()
+    setActiveTab("BLACKLIST")
+    refreshBlacklistList()
+end)
+
 -- CANDIDATE LIST RENDER
 local function refreshCandidateList()
     for _, child in ipairs(candidateScroll:GetChildren()) do
@@ -837,7 +818,7 @@ local function refreshCandidateList()
         empty.Name = "EmptyMessage"
         empty.Size = UDim2.new(1, -8, 0, 32)
         empty.BackgroundTransparency = 1
-        empty.Text = "검색된 몹이 없습니다."
+        empty.Text = "No mobs found."
         empty.TextColor3 = C.SubText
         empty.TextSize = 11
         empty.Font = Enum.Font.GothamMedium
@@ -888,7 +869,7 @@ local function refreshCandidateList()
 
             refreshCandidateList()
 
-            resultLabel.Text = "선택된 몹: " .. mob.Name
+            resultLabel.Text = "Selected: " .. mob.Name
             statusLabel.Text = "●  TARGET SELECTED"
             statusLabel.TextColor3 = C.Green
         end)
@@ -899,7 +880,7 @@ end
 updateSearch = function()
     foundMobs = findMobs(searchBox.Text)
 
-    -- 현재 선택된 몹이 검색 결과에 있는지 확인
+    -- Check whether the selected mob is still in the results
     local selectedStillFound = false
 
     if getValidMob(selectedMob) then
@@ -911,7 +892,7 @@ updateSearch = function()
         end
     end
 
-    -- 검색 결과에서 선택한 몹이 빠졌다면 첫 번째 몹 선택
+    -- Select the first result if the current target is no longer listed
     if not selectedStillFound then
         selectedMob = foundMobs[1]
     end
@@ -919,11 +900,11 @@ updateSearch = function()
     refreshCandidateList()
 
     if #foundMobs > 0 then
-        resultLabel.Text = "발견: " .. #foundMobs
-            .. "개  |  선택: " .. selectedMob.Name
+        resultLabel.Text = "Found: " .. #foundMobs
+            .. "  |  Selected: " .. selectedMob.Name
     else
         selectedMob = nil
-        resultLabel.Text = "검색 결과: 발견된 몹 없음"
+        resultLabel.Text = "No matching mobs found."
     end
 end
 
@@ -985,16 +966,6 @@ blacklistAddButton.MouseButton1Click:Connect(function()
 
     statusLabel.Text = "●  MOB ADDED TO BLACKLIST"
     statusLabel.TextColor3 = C.Green
-end)
-
--- OPEN / CLOSE BLACKLIST MANAGER
-blacklistManageButton.MouseButton1Click:Connect(function()
-    refreshBlacklistList()
-    blacklistPanel.Visible = true
-end)
-
-blacklistCloseButton.MouseButton1Click:Connect(function()
-    blacklistPanel.Visible = false
 end)
 
 -- CLEAR BLACKLIST
@@ -1084,7 +1055,7 @@ local function startRepeatingTeleport()
         while repeatingTeleport
             and teleportToken == myToken do
 
-            -- 선택한 몹이 사라졌으면 목록 갱신
+            -- Refresh results if the selected mob is no longer valid
             if not getValidMob(selectedMob) then
                 selectedMob = nil
                 updateSearch()
@@ -1288,6 +1259,6 @@ intervalValue.Text = string.format(
 )
 
 statusLabel.Text = "●  READY"
-resultLabel.Text = "검색 결과: 대기 중"
+resultLabel.Text = "Search results: waiting..."
 
 print("[BLUE MOB FINDER] Candidate Selection Edition Loaded.")
