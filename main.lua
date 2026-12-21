@@ -6,7 +6,6 @@
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local PathfindingService = game:GetService("PathfindingService")
 
@@ -20,14 +19,12 @@ local TELEPORT_INTERVAL = 0.10
 local MIN_TP_INTERVAL = 0.01
 local MAX_TP_INTERVAL = 1.00
 local TELEPORT_DISTANCE = 5
-local HEIGHT_OFFSET = 5
 local MIN_TELEPORT_DISTANCE = 1
 local MAX_TELEPORT_DISTANCE = 30
 local TELEPORT_DISTANCE_STEP = 1
-local POSITION_MODE = "DOWN"
 
-local MIN_WIDTH, MIN_HEIGHT = 340, 900
-local MAX_WIDTH, MAX_HEIGHT = 650, 1000
+local MIN_WIDTH, MIN_HEIGHT = 340, 850
+local MAX_WIDTH, MAX_HEIGHT = 650, 900
 
 local scanning = false
 local repeatingTeleport = false
@@ -41,6 +38,7 @@ local dragging = false
 local resizing = false
 local sliderDragging = false
 local distanceSliderDragging = false
+
 local dragStart, startPosition
 local resizeStart, startSize
 local dragInput, resizeInput, sliderInput, distanceSliderInput
@@ -50,8 +48,6 @@ local restoreDidMove = false
 local restoreDragStart
 local restoreOriginalPosition
 local restoreTouchInput
-
--- Character direction override removed: use Roblox's default character orientation.
 
 -- COLORS
 local C = {
@@ -183,8 +179,8 @@ end
 -- MAIN WINDOW
 local main = Instance.new("Frame")
 main.Name = "MainWindow"
-main.Size = UDim2.fromOffset(390, 900)
-main.Position = UDim2.new(0.5, -195, 0.5, -450)
+main.Size = UDim2.fromOffset(390, 850)
+main.Position = UDim2.new(0.5, -195, 0.5, -425)
 main.BackgroundColor3 = C.Background
 main.BackgroundTransparency = 0.04
 main.BorderSizePixel = 0
@@ -326,7 +322,7 @@ local intervalCard = card(
     finderPage,
     "TeleportSliderCard",
     UDim2.fromOffset(0, 115),
-    UDim2.new(1, 0, 0, 195)
+    UDim2.new(1, 0, 0, 150)
 )
 
 label(
@@ -388,7 +384,7 @@ sliderHitbox.BackgroundTransparency = 1
 sliderHitbox.Text = ""
 sliderHitbox.Parent = sliderBack
 
-local distanceTitle = label(
+label(
     intervalCard,
     "TELEPORT DISTANCE",
     UDim2.new(0.65, 0, 0, 20),
@@ -417,8 +413,7 @@ distanceSliderBack.Parent = intervalCard
 corner(distanceSliderBack, 10)
 
 local function distanceSliderPercent()
-    local value = POSITION_MODE == "DOWN" and HEIGHT_OFFSET or TELEPORT_DISTANCE
-    return (value - MIN_TELEPORT_DISTANCE)
+    return (TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
         / (MAX_TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
 end
 
@@ -458,7 +453,7 @@ local function updateDistanceSlider(inputX)
         1
     )
 
-    local newValue = math.clamp(
+    TELEPORT_DISTANCE = math.clamp(
         math.floor(
             MIN_TELEPORT_DISTANCE
                 + relative * (MAX_TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
@@ -468,16 +463,10 @@ local function updateDistanceSlider(inputX)
         MAX_TELEPORT_DISTANCE
     )
 
-    if POSITION_MODE == "DOWN" then
-        HEIGHT_OFFSET = newValue
-    else
-        TELEPORT_DISTANCE = newValue
-    end
-
     local p = distanceSliderPercent()
     distanceSliderFill.Size = UDim2.new(p, 0, 1, 0)
     distanceSliderKnob.Position = UDim2.new(p, 0, 0.5, 0)
-    distanceValue.Text = tostring(newValue) .. " studs"
+    distanceValue.Text = tostring(TELEPORT_DISTANCE) .. " studs"
 end
 
 distanceSliderHitbox.InputBegan:Connect(function(input)
@@ -491,61 +480,6 @@ distanceSliderHitbox.InputBegan:Connect(function(input)
 
         updateDistanceSlider(input.Position.X)
     end
-end)
-
-local positionModeLabel = label(
-    intervalCard,
-    "POSITION MODE",
-    UDim2.new(0.65, 0, 0, 20),
-    UDim2.fromOffset(15, 143),
-    11,
-    C.BlueDark
-)
-
-local downModeButton = button(
-    intervalCard,
-    "DOWN",
-    UDim2.new(0.5, -22, 0, 30),
-    UDim2.fromOffset(12, 165),
-    C.BlueDark
-)
-
-local normalModeButton = button(
-    intervalCard,
-    "NORMAL",
-    UDim2.new(0.5, -22, 0, 30),
-    UDim2.new(0.5, 10, 0, 165),
-    C.Lavender
-)
-normalModeButton.TextColor3 = C.Text
-
-local function refreshPositionControls()
-    local downMode = POSITION_MODE == "DOWN"
-    downModeButton.BackgroundColor3 = downMode and C.BlueDark or C.White
-    downModeButton.TextColor3 = downMode and C.White or C.Text
-    normalModeButton.BackgroundColor3 = downMode and C.Lavender or C.BlueDark
-    normalModeButton.TextColor3 = downMode and C.Text or C.White
-
-    local value = downMode and HEIGHT_OFFSET or TELEPORT_DISTANCE
-    distanceTitle.Text = downMode and "HEIGHT OFFSET" or "TELEPORT DISTANCE"
-    distanceValue.Text = tostring(value) .. " studs"
-    local p = distanceSliderPercent()
-    distanceSliderFill.Size = UDim2.new(p, 0, 1, 0)
-    distanceSliderKnob.Position = UDim2.new(p, 0, 0.5, 0)
-end
-
-local function setPositionMode(mode)
-    if mode ~= "DOWN" and mode ~= "NORMAL" then return end
-    POSITION_MODE = mode
-    refreshPositionControls()
-end
-
-downModeButton.MouseButton1Click:Connect(function()
-    setPositionMode("DOWN")
-end)
-
-normalModeButton.MouseButton1Click:Connect(function()
-    setPositionMode("NORMAL")
 end)
 
 local function updateSlider(inputX)
@@ -595,7 +529,7 @@ end)
 local controlCard = card(
     finderPage,
     "ControlCard",
-    UDim2.fromOffset(0, 320),
+    UDim2.fromOffset(0, 275),
     UDim2.new(1, 0, 0, 130)
 )
 
@@ -637,7 +571,7 @@ walkModeButton.TextColor3 = C.Text
 local candidateCard = card(
     finderPage,
     "CandidateCard",
-    UDim2.fromOffset(0, 460),
+    UDim2.fromOffset(0, 415),
     UDim2.new(1, 0, 0, 155)
 )
 
@@ -735,7 +669,7 @@ local repeatButton = button(
     finderPage,
     "REPEAT TP: OFF",
     UDim2.new(1, 0, 0, 38),
-    UDim2.fromOffset(0, 625),
+    UDim2.fromOffset(0, 580),
     C.BlueDark
 )
 
@@ -743,7 +677,7 @@ local repeatButton = button(
 local statusCard = card(
     finderPage,
     "StatusCard",
-    UDim2.fromOffset(0, 673),
+    UDim2.fromOffset(0, 628),
     UDim2.new(1, 0, 0, 65)
 )
 
@@ -769,7 +703,7 @@ local footer = label(
     content,
     "DRAG TO MOVE  •  CORNER TO RESIZE",
     UDim2.new(1, 0, 0, 17),
-    UDim2.fromOffset(0, 745),
+    UDim2.fromOffset(0, 700),
     9,
     C.SubText
 )
@@ -1147,8 +1081,6 @@ blacklistClearButton.MouseButton1Click:Connect(function()
 end)
 
 -- MOVEMENT
-local teleportInProgress = false
-
 local function teleportToMob(mob)
     if not getValidMob(mob) then
         return false
@@ -1157,37 +1089,15 @@ local function teleportToMob(mob)
     local character = player.Character
     if not character then return false end
 
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
     local playerRoot = character:FindFirstChild("HumanoidRootPart")
     local mobRoot = mob:FindFirstChild("HumanoidRootPart")
 
-    if not humanoid or humanoid.Health <= 0 or not playerRoot or not mobRoot then
+    if not playerRoot or not mobRoot then
         return false
     end
 
-    if teleportInProgress then
-        return false
-    end
-    teleportInProgress = true
-
-    -- Preserve the character's current rotation without forcing a new facing angle.
-    -- PivotTo moves the complete character model instead of moving only its root part.
-    local targetPosition
-    if POSITION_MODE == "DOWN" then
-        targetPosition = mobRoot.Position + Vector3.new(0, HEIGHT_OFFSET, 0)
-    else
-        targetPosition = (mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)).Position
-    end
-
-    local currentRotation = playerRoot.CFrame - playerRoot.Position
-    character:PivotTo(CFrame.new(targetPosition) * currentRotation)
-
-    playerRoot.AssemblyLinearVelocity = Vector3.zero
-    playerRoot.AssemblyAngularVelocity = Vector3.zero
-
-    task.defer(function()
-        teleportInProgress = false
-    end)
+    playerRoot.CFrame = mobRoot.CFrame
+        * CFrame.new(0, 0, TELEPORT_DISTANCE)
 
     return true
 end
@@ -1207,13 +1117,7 @@ local function walkToMob(mob)
         return false
     end
 
-    local destination
-    if POSITION_MODE == "DOWN" then
-        -- Keep DOWN-mode movement on the world's Y axis.
-        destination = mobRoot.Position + Vector3.new(0, HEIGHT_OFFSET, 0)
-    else
-        destination = (mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)).Position
-    end
+    local destination = (mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)).Position
     humanoid:MoveTo(destination)
     return true
 end
@@ -1539,7 +1443,6 @@ UIS.InputEnded:Connect(function(input)
 end)
 
 -- INITIAL
-refreshPositionControls()
 updateSearch()
 
 intervalValue.Text = string.format(
@@ -1550,4 +1453,4 @@ intervalValue.Text = string.format(
 statusLabel.Text = "●  READY"
 resultLabel.Text = "Search results: waiting..."
 
-print("[BLUE MOB FINDER] Down/Normal position modes, height/distance control, Blacklist, and Dual Movement Loaded.")
+print("[BLUE MOB FINDER] English UI, Blacklist, and Dual Movement Loaded.")
