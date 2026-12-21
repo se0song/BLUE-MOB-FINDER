@@ -51,81 +51,7 @@ local restoreDragStart
 local restoreOriginalPosition
 local restoreTouchInput
 
--- BODY ORIENTATION MODE
--- Use an AlignOrientation constraint instead of rewriting RootPart.CFrame
--- every render frame. This avoids fighting the physics solver.
-local applyBodyAngle
-
-local function removeDownOrientation(character)
-    character = character or player.Character
-    if not character then return end
-    local root = character:FindFirstChild("HumanoidRootPart")
-    if root then
-        local align = root:FindFirstChild("BlueMobDownOrientation")
-        if align then align:Destroy() end
-        local attachment = root:FindFirstChild("BlueMobDownAttachment")
-        if attachment then attachment:Destroy() end
-    end
-end
-
-applyBodyAngle = function()
-    local character = player.Character
-    if not character then return end
-
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    local root = character:FindFirstChild("HumanoidRootPart")
-    if not humanoid or not root or humanoid.Health <= 0 then return end
-
-    if POSITION_MODE == "NORMAL" then
-        removeDownOrientation(character)
-        humanoid.AutoRotate = true
-        return
-    end
-
-    humanoid.AutoRotate = false
-
-    local attachment = root:FindFirstChild("BlueMobDownAttachment")
-    if not attachment then
-        attachment = Instance.new("Attachment")
-        attachment.Name = "BlueMobDownAttachment"
-        attachment.Parent = root
-    end
-
-    local align = root:FindFirstChild("BlueMobDownOrientation")
-    if not align then
-        align = Instance.new("AlignOrientation")
-        align.Name = "BlueMobDownOrientation"
-        align.Mode = Enum.OrientationAlignmentMode.OneAttachment
-        align.Attachment0 = attachment
-        align.RigidityEnabled = false
-        align.Responsiveness = 45
-        align.MaxTorque = 1000000
-        align.Parent = root
-    end
-
-    local look = root.CFrame.LookVector
-    local flatLook = Vector3.new(look.X, 0, look.Z)
-    if flatLook.Magnitude < 0.001 then
-        flatLook = Vector3.new(0, 0, -1)
-    else
-        flatLook = flatLook.Unit
-    end
-
-    -- Keep world gravity unchanged; only align the character orientation.
-    align.CFrame = CFrame.lookAt(
-        Vector3.zero,
-        Vector3.new(0, -1, 0),
-        flatLook
-    )
-end
-
-player.CharacterAdded:Connect(function(character)
-    local humanoid = character:WaitForChild("Humanoid", 10)
-    if humanoid then
-        task.wait(0.2)
-        applyBodyAngle()
-    end
-end)
+-- Character direction override removed: use Roblox's default character orientation.
 
 -- COLORS
 local C = {
@@ -612,7 +538,6 @@ local function setPositionMode(mode)
     if mode ~= "DOWN" and mode ~= "NORMAL" then return end
     POSITION_MODE = mode
     refreshPositionControls()
-    applyBodyAngle()
 end
 
 downModeButton.MouseButton1Click:Connect(function()
@@ -1286,8 +1211,7 @@ local function teleportToMob(mob)
             humanoid.WalkSpeed = oldWalkSpeed
             humanoid.JumpPower = oldJumpPower
             humanoid.JumpHeight = oldJumpHeight
-            humanoid.AutoRotate = POSITION_MODE == "NORMAL" and oldAutoRotate or false
-            applyBodyAngle()
+            humanoid.AutoRotate = oldAutoRotate
         end
         if controls then
             pcall(function() controls:Enable() end)
@@ -1646,7 +1570,6 @@ end)
 
 -- INITIAL
 refreshPositionControls()
-applyBodyAngle()
 updateSearch()
 
 intervalValue.Text = string.format(
