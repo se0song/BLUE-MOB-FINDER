@@ -463,7 +463,8 @@ distanceSliderBack.Parent = intervalCard
 corner(distanceSliderBack, 10)
 
 local function distanceSliderPercent()
-    return (TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
+    local value = POSITION_MODE == "DOWN" and HEIGHT_OFFSET or TELEPORT_DISTANCE
+    return (value - MIN_TELEPORT_DISTANCE)
         / (MAX_TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
 end
 
@@ -563,12 +564,6 @@ local normalModeButton = button(
     C.Lavender
 )
 normalModeButton.TextColor3 = C.Text
-
-local function distanceSliderPercent()
-    local value = POSITION_MODE == "DOWN" and HEIGHT_OFFSET or TELEPORT_DISTANCE
-    return (value - MIN_TELEPORT_DISTANCE)
-        / (MAX_TELEPORT_DISTANCE - MIN_TELEPORT_DISTANCE)
-end
 
 local function refreshPositionControls()
     local downMode = POSITION_MODE == "DOWN"
