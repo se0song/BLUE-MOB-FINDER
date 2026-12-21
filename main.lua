@@ -29,10 +29,10 @@ local AUTO_CLICK_INTERVAL = 0.10
 local MIN_CLICK_INTERVAL = 0.05
 local MAX_CLICK_INTERVAL = 2.00
 local autoClicking = false
-local autoClickPosition = nil
-local autoClickHasPosition = false
+local autoClickPoints = {}
 local autoClickToken = 0
-local pickingPosition = false
+local activePointDrag = nil
+local activePointInput = nil
 local clickSliderDragging = false
 local clickSliderInput
 
@@ -663,23 +663,23 @@ candidatePadding.PaddingRight = UDim.new(0, 5)
 candidatePadding.Parent = candidateScroll
 
 -- AUTO CLICK PAGE
-local autoClickCard = card(autoClickPage, "AutoClickCard", UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 220))
+local autoClickCard = card(autoClickPage, "AutoClickCard", UDim2.fromOffset(0, 0), UDim2.new(1, 0, 0, 250))
 label(autoClickCard, "SCREEN AUTO CLICK", UDim2.new(1, -20, 0, 20), UDim2.fromOffset(15, 12), 12, C.BlueDark)
-
-local autoClickDescription = label(autoClickCard, "Choose a screen position, then start or stop repeated clicks.", UDim2.new(1, -30, 0, 34), UDim2.fromOffset(15, 38), 10, C.SubText)
+local autoClickDescription = label(autoClickCard, "Add red markers, then drag each marker to a click location.", UDim2.new(1, -30, 0, 34), UDim2.fromOffset(15, 38), 10, C.SubText)
 autoClickDescription.TextWrapped = true
 
-local pickPositionButton = button(autoClickCard, "SELECT SCREEN POSITION", UDim2.new(1, -30, 0, 36), UDim2.fromOffset(15, 80), C.Blue)
+local pickPositionButton = button(autoClickCard, "ADD CLICK POINT", UDim2.new(0.62, -18, 0, 36), UDim2.fromOffset(15, 80), C.Blue)
 pickPositionButton.TextSize = 11
+local clearPointsButton = button(autoClickCard, "CLEAR", UDim2.new(0.38, -12, 0, 36), UDim2.new(0.62, 3, 0, 80), C.Red)
+clearPointsButton.TextSize = 11
+local autoClickPositionLabel = label(autoClickCard, "Click points: 0", UDim2.new(1, -30, 0, 20), UDim2.fromOffset(15, 124), 10, C.SubText)
 
-local autoClickPositionLabel = label(autoClickCard, "Position: Not selected", UDim2.new(1, -30, 0, 20), UDim2.fromOffset(15, 123), 10, C.SubText)
-
-local autoClickToggleButton = button(autoClickCard, "START AUTO CLICK", UDim2.new(1, -30, 0, 38), UDim2.fromOffset(15, 151), C.Green)
+local autoClickToggleButton = button(autoClickCard, "START AUTO CLICK", UDim2.new(1, -30, 0, 38), UDim2.fromOffset(15, 158), C.Green)
 autoClickToggleButton.TextSize = 11
 autoClickToggleButton.Active = false
 autoClickToggleButton.AutoButtonColor = false
 
-local clickIntervalCard = card(autoClickPage, "ClickIntervalCard", UDim2.fromOffset(0, 230), UDim2.new(1, 0, 0, 105))
+local clickIntervalCard = card(autoClickPage, "ClickIntervalCard", UDim2.fromOffset(0, 260), UDim2.new(1, 0, 0, 105))
 label(clickIntervalCard, "CLICK INTERVAL", UDim2.new(0.65, 0, 0, 20), UDim2.fromOffset(15, 10), 11, C.BlueDark)
 local clickIntervalValue = label(clickIntervalCard, string.format("%.2f sec", AUTO_CLICK_INTERVAL), UDim2.new(0, 90, 0, 20), UDim2.new(1, -105, 0, 10), 11, C.BlueDark)
 clickIntervalValue.TextXAlignment = Enum.TextXAlignment.Right
@@ -739,27 +739,77 @@ clickSliderHitbox.InputBegan:Connect(function(input)
     end
 end)
 
+-- Draggable screen markers. 20 px approximates 5 mm at 96 DPI.
+local POINT_DIAMETER = 20
+local pointSequence = 0
+
+local function updatePointCount()
+    autoClickPositionLabel.Text = string.format("Click points: %d", #autoClickPoints)
+    autoClickPositionLabel.TextColor3 = #autoClickPoints > 0 and C.Green or C.SubText
+end
+
+local function createClickPoint()
+    pointSequence += 1
+    local camera = Workspace.CurrentCamera
+    local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
+    local center = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
+
+    local marker = Instance.new("TextButton")
+    marker.Name = "AutoClickPoint_" .. pointSequence
+    marker.Size = UDim2.fromOffset(POINT_DIAMETER, POINT_DIAMETER)
+    marker.AnchorPoint = Vector2.new(0.5, 0.5)
+    marker.Position = UDim2.fromOffset(center.X, center.Y)
+    marker.BackgroundColor3 = Color3.fromRGB(255, 55, 65)
+    marker.BackgroundTransparency = 0.42
+    marker.BorderSizePixel = 0
+    marker.Text = tostring(pointSequence)
+    marker.TextColor3 = Color3.fromRGB(120, 0, 10)
+    marker.TextSize = 9
+    marker.Font = Enum.Font.GothamBold
+    marker.AutoButtonColor = false
+    marker.Active = true
+    marker.ZIndex = 500
+    marker.Parent = gui
+    corner(marker, 20)
+    stroke(marker, Color3.fromRGB(255, 70, 80), 1.5, 0.12)
+
+    local point = {button = marker}
+    table.insert(autoClickPoints, point)
+    marker.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1
+            and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        activePointDrag = point
+        activePointInput = input.UserInputType == Enum.UserInputType.Touch and input or nil
+    end)
+    updatePointCount()
+end
+
 local function setAutoClicking(enabled)
-    if enabled and not autoClickHasPosition then
-        autoClickPositionLabel.Text = "Position: Select a screen position first"
+    if enabled and #autoClickPoints == 0 then
+        autoClickPositionLabel.Text = "Click points: Add at least one marker"
         autoClickPositionLabel.TextColor3 = C.Red
         return
     end
-
     autoClicking = enabled
     autoClickToken += 1
     local token = autoClickToken
-
     if enabled then
         autoClickToggleButton.Text = "STOP AUTO CLICK"
         autoClickToggleButton.BackgroundColor3 = C.Red
         task.spawn(function()
             while autoClicking and autoClickToken == token do
-                local x, y = autoClickPosition.X, autoClickPosition.Y
-                VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
-                task.wait(0.025)
-                VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
-                task.wait(AUTO_CLICK_INTERVAL)
+                for _, point in ipairs(autoClickPoints) do
+                    if not autoClicking or autoClickToken ~= token then break end
+                    local marker = point.button
+                    if marker and marker.Parent then
+                        local center = marker.AbsolutePosition + marker.AbsoluteSize * 0.5
+                        local x, y = math.floor(center.X), math.floor(center.Y)
+                        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+                        task.wait(0.025)
+                        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+                        task.wait(AUTO_CLICK_INTERVAL)
+                    end
+                end
             end
         end)
     else
@@ -768,80 +818,56 @@ local function setAutoClicking(enabled)
     end
 end
 
--- Full-screen input catcher: reliably captures the next screen tap/click.
--- This avoids relying on PlayerGui:GetGuiObjectsAtPosition(), which can reject
--- valid selections when other GUI layers overlap the screen.
-local positionCapture = Instance.new("TextButton")
-positionCapture.Name = "AutoClickPositionCapture"
-positionCapture.Size = UDim2.fromScale(1, 1)
-positionCapture.Position = UDim2.fromScale(0, 0)
-positionCapture.BackgroundTransparency = 1
-positionCapture.BorderSizePixel = 0
-positionCapture.Text = ""
-positionCapture.TextTransparency = 1
-positionCapture.AutoButtonColor = false
-positionCapture.Active = true
-positionCapture.Visible = false
-positionCapture.ZIndex = 1000
-positionCapture.Parent = gui
-
-local function stopPositionPicking(cancelled)
-    pickingPosition = false
-    positionCapture.Visible = false
-    pickPositionButton.Text = "SELECT SCREEN POSITION"
-    pickPositionButton.BackgroundColor3 = C.Blue
-    pickPositionButton.TextColor3 = C.White
-
-    if cancelled then
-        autoClickPositionLabel.Text = autoClickHasPosition
-            and string.format("Position: %d, %d", autoClickPosition.X, autoClickPosition.Y)
-            or "Position: Selection cancelled"
-        autoClickPositionLabel.TextColor3 = C.SubText
+local function clearClickPoints()
+    if autoClicking then setAutoClicking(false) end
+    activePointDrag = nil
+    activePointInput = nil
+    for _, point in ipairs(autoClickPoints) do
+        if point.button then point.button:Destroy() end
     end
+    table.clear(autoClickPoints)
+    updatePointCount()
 end
 
 pickPositionButton.MouseButton1Click:Connect(function()
     if autoClicking then setAutoClicking(false) end
-
-    pickingPosition = not pickingPosition
-    if pickingPosition then
-        pickPositionButton.Text = "CLICK ANYWHERE TO SET POSITION"
-        pickPositionButton.BackgroundColor3 = C.Lavender
-        pickPositionButton.TextColor3 = C.Text
-        autoClickPositionLabel.Text = "Position: Tap the desired screen location (Esc to cancel)"
-        autoClickPositionLabel.TextColor3 = C.BlueDark
-        positionCapture.Visible = true
-    else
-        stopPositionPicking(true)
-    end
+    createClickPoint()
 end)
-
-positionCapture.InputBegan:Connect(function(input)
-    if not pickingPosition then return end
-    if input.UserInputType ~= Enum.UserInputType.MouseButton1
-        and input.UserInputType ~= Enum.UserInputType.Touch then return end
-
-    autoClickPosition = Vector2.new(
-        math.floor(input.Position.X),
-        math.floor(input.Position.Y)
-    )
-    autoClickHasPosition = true
-    stopPositionPicking(false)
-    autoClickPositionLabel.Text = string.format(
-        "Position: %d, %d",
-        autoClickPosition.X,
-        autoClickPosition.Y
-    )
-    autoClickPositionLabel.TextColor3 = C.Green
-end)
-
+clearPointsButton.MouseButton1Click:Connect(clearClickPoints)
 autoClickToggleButton.MouseButton1Click:Connect(function()
     setAutoClicking(not autoClicking)
 end)
 
-UIS.InputBegan:Connect(function(input)
-    if pickingPosition and input.KeyCode == Enum.KeyCode.Escape then
-        stopPositionPicking(true)
+UIS.InputChanged:Connect(function(input)
+    if activePointDrag then
+        local isMouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
+        local isTouchMove = activePointInput and input == activePointInput
+        if isMouseMove or isTouchMove then
+            local camera = Workspace.CurrentCamera
+            local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
+            local half = POINT_DIAMETER * 0.5
+            local x = math.clamp(input.Position.X, half, viewport.X - half)
+            local y = math.clamp(input.Position.Y, half, viewport.Y - half)
+            activePointDrag.button.Position = UDim2.fromOffset(x, y)
+        end
+    end
+    if clickSliderDragging then
+        local isMouseMove = input.UserInputType == Enum.UserInputType.MouseMovement
+        local isTouchMove = clickSliderInput and input == clickSliderInput
+        if isMouseMove or isTouchMove then updateClickSlider(input.Position.X) end
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if activePointDrag and (input.UserInputType == Enum.UserInputType.MouseButton1
+        or (activePointInput and input == activePointInput)) then
+        activePointDrag = nil
+        activePointInput = nil
+    end
+    if clickSliderDragging and (input.UserInputType == Enum.UserInputType.MouseButton1
+        or (clickSliderInput and input == clickSliderInput)) then
+        clickSliderDragging = false
+        clickSliderInput = nil
     end
 end)
 
