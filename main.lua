@@ -1171,7 +1171,6 @@ local function teleportToMob(mob)
     local oldWalkSpeed = humanoid.WalkSpeed
     local oldJumpPower = humanoid.JumpPower
     local oldJumpHeight = humanoid.JumpHeight
-    local oldAutoRotate = humanoid.AutoRotate
     local oldAnchored = playerRoot.Anchored
     local controls
 
@@ -1185,20 +1184,18 @@ local function teleportToMob(mob)
     humanoid.WalkSpeed = 0
     humanoid.JumpPower = 0
     humanoid.JumpHeight = 0
-    humanoid.AutoRotate = false
-
+    -- Move only the root position. Do not read or write character rotation.
+    -- This leaves all facing/orientation behavior to Roblox's default controller.
     -- Anchor only for the position write so physics cannot add movement mid-teleport.
     playerRoot.Anchored = true
 
+    local targetPosition
     if POSITION_MODE == "DOWN" then
-        -- Use world-space vertical height so the mob's pitch/roll cannot
-        -- push the player sideways or toward the feet direction.
-        local targetPosition = mobRoot.Position + Vector3.new(0, HEIGHT_OFFSET, 0)
-        local currentRotation = playerRoot.CFrame - playerRoot.Position
-        playerRoot.CFrame = CFrame.new(targetPosition) * currentRotation
+        targetPosition = mobRoot.Position + Vector3.new(0, HEIGHT_OFFSET, 0)
     else
-        playerRoot.CFrame = mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)
+        targetPosition = (mobRoot.CFrame * CFrame.new(0, 0, TELEPORT_DISTANCE)).Position
     end
+    playerRoot.Position = targetPosition
 
     playerRoot.AssemblyLinearVelocity = Vector3.zero
     playerRoot.AssemblyAngularVelocity = Vector3.zero
@@ -1211,7 +1208,6 @@ local function teleportToMob(mob)
             humanoid.WalkSpeed = oldWalkSpeed
             humanoid.JumpPower = oldJumpPower
             humanoid.JumpHeight = oldJumpHeight
-            humanoid.AutoRotate = oldAutoRotate
         end
         if controls then
             pcall(function() controls:Enable() end)
